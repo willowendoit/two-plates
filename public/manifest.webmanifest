@@ -1,0 +1,24 @@
+{
+  "name": "Two Plates",
+  "short_name": "Two Plates",
+  "description": "Protein-first recipes for Will and Ella, with methods and a shared shopping list.",
+  "id": "/",
+  "start_url": "/#tonight",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F1E4",
+  "theme_color": "#F5F1E4",
+  "lang": "en-GB",
+  "categories": ["food", "lifestyle", "health"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Shopping list", "url": "/#shop", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tonight", "url": "/#tonight", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

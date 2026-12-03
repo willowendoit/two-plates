@@ -13,6 +13,8 @@ const COOKIE = "tp";
 const MAX_AGE = 60 * 60 * 24 * 180; // stay signed in for 180 days
 
 const store = () => getStore({ name: "two-plates", consistency: "strong" });
+const RECIPES_BODY = JSON.stringify(RECIPES);
+const RECIPES_ETAG = `"${createHash("sha1").update(RECIPES_BODY).digest("base64url").slice(0, 16)}"`;
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
@@ -121,8 +123,10 @@ export default async (req: Request) => {
   }
 
   if (path === "recipes" && method === "GET") {
-    return new Response(JSON.stringify(RECIPES), {
-      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, max-age=3600" },
+    // The app's service worker keeps its own copy for offline use and refreshes it in the background.
+    if (req.headers.get("if-none-match") === RECIPES_ETAG) return new Response(null, { status: 304, headers: { etag: RECIPES_ETAG } });
+    return new Response(RECIPES_BODY, {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-cache", etag: RECIPES_ETAG },
     });
   }
 
@@ -143,8 +147,61 @@ export default async (req: Request) => {
     return json({ ok: true, updated: state.updated });
   }
 
+  // Shared shopping list: one list for the two of you, kept at "shared/shop".
+  if (path === "shop" && method === "GET") {
+    const v = (await store().get("shared/shop", { type: "json" })) as ShopState | null;
+    return json(v || emptyShop());
+  }
+
+  if (path === "shop" && method === "PUT") {
+    const raw = await req.text();
+    if (raw.length > 200_000) return json({ error: "That list is too long to save." }, 413);
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return json({ error: "Couldn't read that list." }, 400); }
+    const shop = cleanShop(body);
+    if (!shop) return json({ error: "Couldn't read that list." }, 400);
+    shop.updated = new Date().toISOString();
+    shop.by = me;
+    await store().setJSON("shared/shop", shop);
+    return json({ ok: true, updated: shop.updated });
+  }
+
   return json({ error: "Not found" }, 404);
 };
+
+/* ---- shopping list ---- */
+type ShopState = {
+  recipes: { s: string; sv: number }[];   // recipes on the list and how many servings of each
+  have: Record<string, 1>;                // ticked-off items, keyed by the item's list key
+  extra: { id: string; t: string; done?: 1 }[]; // things added by hand
+  updated?: string;
+  by?: Person;
+};
+const emptyShop = (): ShopState => ({ recipes: [], have: {}, extra: [] });
+const KEY = /^[a-z0-9 '&|.\-]{1,120}$/;
+
+function cleanShop(body: any): ShopState | null {
+  if (!body || typeof body !== "object") return null;
+  const out = emptyShop();
+  if (Array.isArray(body.recipes)) {
+    const seen = new Set<string>();
+    for (const r of body.recipes.slice(0, 60)) {
+      const sv = Number(r?.sv);
+      if (r && SLUG.test(r.s) && !seen.has(r.s) && Number.isInteger(sv) && sv >= 1 && sv <= 24) { out.recipes.push({ s: r.s, sv }); seen.add(r.s); }
+    }
+  }
+  if (body.have && typeof body.have === "object") {
+    for (const k of Object.keys(body.have).slice(0, 2000)) if (KEY.test(k)) out.have[k] = 1;
+  }
+  if (Array.isArray(body.extra)) {
+    for (const x of body.extra.slice(0, 200)) {
+      if (x && typeof x.id === "string" && /^[a-z0-9]{1,24}$/.test(x.id) && typeof x.t === "string" && x.t.trim()) {
+        out.extra.push({ id: x.id, t: x.t.trim().slice(0, 120), ...(x.done ? { done: 1 as const } : {}) });
+      }
+    }
+  }
+  return out;
+}
 
 export const config: Config = {
   path: "/api/*",
