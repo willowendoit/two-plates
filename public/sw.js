@@ -4,7 +4,7 @@
    - Profiles, ratings, the plan and the shopping list try the network first and fall back to the last copy.
    - Photos are cached as you browse, capped so they don't grow forever.
    Bump VERSION whenever the app's files change so phones pick up the new version. */
-const VERSION = 'tom-2026-12-04e';
+const VERSION = 'tom-2026-12-04f';
 const SHELL = `${VERSION}-shell`;
 const DATA = 'tom-data';
 const IMG = 'tom-img';
@@ -13,10 +13,11 @@ const SHELL_FILES = ['/', '/app.css', '/js/app.js', '/js/lib.js', '/manifest.web
   '/art/tomato.webp', '/art/garlic.webp', '/art/chilli.webp', '/art/onion.webp', '/art/carrot.webp',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-64.png'];
 const MAX_IMAGES = 500;
+const CODE = new Set(['/app.css', '/js/app.js', '/js/lib.js', '/manifest.webmanifest']);
 const NETWORK_FIRST = new Set(['/api/profiles', '/api/state', '/api/shop', '/api/plan', '/api/myrecipes', '/api/activity']);
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
@@ -68,6 +69,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (req.mode === 'navigate') { e.respondWith(networkFirst(req, SHELL, '/')); return; }
+    // page code: always fetch the latest when online, so fixes show up straight away; cached copy for offline
+    if (CODE.has(url.pathname)) { e.respondWith(networkFirst(new Request(url.pathname, { cache: 'no-cache' }), SHELL, url.pathname)); return; }
     if (url.pathname === '/api/recipes') { e.respondWith(staleWhileRevalidate(req, DATA, e)); return; }
     if (NETWORK_FIRST.has(url.pathname)) { e.respondWith(networkFirst(new Request(url.pathname, { credentials: 'same-origin', cache: 'no-store' }), DATA, url.pathname)); return; }
     if (url.pathname.startsWith('/api/img/') || url.pathname.startsWith('/.netlify/images')) { e.respondWith(cacheFirstImage(req, e)); return; }

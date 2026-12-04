@@ -93,7 +93,7 @@ h1,h2,h3{margin:0}
 .sec{margin-top:30px;display:flex;flex-direction:column;gap:12px}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .sec-h h2{font-family:var(--display);font-weight:500;font-size:24px;letter-spacing:-.02em}
-.sec-h a,.sec-h button{font-size:14px;color:var(--muted);background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.sec-h a,.sec-h button:not(.toggle){font-size:14px;color:var(--muted);background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
 .panel{background:var(--card);border-radius:var(--r);box-shadow:0 1px 0 var(--line)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:14px;border:0;background:var(--card);font-weight:500;text-decoration:none;box-shadow:inset 0 0 0 1.5px var(--line)}
 .btn.dark{background:var(--ink);color:var(--paper);box-shadow:none}
@@ -117,8 +117,9 @@ h1,h2,h3{margin:0}
 .arrow-note{display:inline-flex;align-items:flex-end;gap:6px;font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--red-ink)}
 
 /* ---------------------------------------------------------------- recipe cards */
-.row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+.row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:16px;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}
+.row>:first-child{scroll-snap-align:none}
 .rc{flex:0 0 auto;width:min(62vw,250px);scroll-snap-align:start;text-decoration:none;display:flex;flex-direction:column;gap:8px;position:relative}
 .rc .ph{width:100%;aspect-ratio:1/1.08;border-radius:var(--r);object-fit:cover;background:var(--paper-2)}
 .rc .meta{display:flex;flex-direction:column;gap:2px;padding:0 2px}
