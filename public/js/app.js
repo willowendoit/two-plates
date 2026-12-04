@@ -871,7 +871,18 @@ async function boot() {
   if (!ME) { vWho(); return; }
   await loadApp();
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    // installed apps often resume rather than reload, so check for a new version whenever Tom comes back into view
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
+  }).catch(() => { });
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true; location.reload();
+  });
+}
 
 // Installed app only: stop pinch and double-tap zoom so the layout can't get knocked askew.
 // In a normal browser tab zoom stays available.
