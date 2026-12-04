@@ -344,3 +344,8 @@ details.staples[open] summary::after{content:" –"}
 .pickbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .pickbtns .btn{min-height:58px;font-size:16px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* No accidental zoom: double-tap zoom off everywhere; inputs at 16px+ so iOS never zooms in on focus */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (pointer:coarse){input,textarea,select{font-size:max(16px,1em)!important}}
+html.standalone,html.standalone body{overscroll-behavior:none}

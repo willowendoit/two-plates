@@ -872,4 +872,21 @@ async function boot() {
   await loadApp();
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+
+// Installed app only: stop pinch and double-tap zoom so the layout can't get knocked askew.
+// In a normal browser tab zoom stays available.
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (standalone) {
+  document.documentElement.classList.add('standalone');
+  document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+  const stop = e => e.preventDefault();
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, stop, { passive: false }));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let lastTap = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTap < 300 && !e.target.closest('input,textarea,select')) e.preventDefault();
+    lastTap = now;
+  }, { passive: false });
+}
 boot();
