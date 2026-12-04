@@ -1,35 +1,41 @@
-# Two Plates
+# Tom
 
-A protein-first recipe site for Will and Ella. 836 high-protein, healthy recipes from Mob, with ratings, favourites, quick picks and recommendations for each of you and for the two of you together.
+A protein-first recipe app for Will, Ella and friends. 836 Mob recipes plus anything people add themselves, with ratings, reviews and comments everyone can see, a weekly plan and a shopping list shared within each household. It installs on your phone and works offline once opened.
 
-## How it works
+## How getting in works
 
-- `public/index.html` is the whole front end: one page, no build step.
-- `netlify/functions/api.mts` is the API at `/api/*`:
-  - `POST /api/login` checks the shared kitchen passcode and signs you in as Will or Ella (a signed cookie that lasts 180 days).
-  - `GET /api/recipes` returns the recipe library (signed-in only).
-  - `GET /api/state` returns both people's ratings, favourites, notes and cooking history.
-  - `PUT /api/state` saves the signed-in person's own state. Each person only ever writes their own record, so you can't overwrite each other.
-  - `POST /api/switch` and `POST /api/logout`.
-- Ratings and history are stored in Netlify Blobs (store `two-plates`, keys `person/will` and `person/ella`).
-- Recipe photos load from Mob's image host through Netlify Image CDN, which resizes and caches them (`[images]` in `netlify.toml`).
-- `data/recipes.json` holds the recipe data: titles, nutrition per serving, ingredients, photo paths and a method for each recipe (`k`, a list of steps). Mob's data has no methods, so `scripts/write_methods.py` writes them from each recipe's ingredients and dish type. Re-run it after changing the recipe data. Each recipe still links to Mob's original method.
-- `GET /api/shop` and `PUT /api/shop` hold the shared shopping list (Blobs key `shared/shop`): which recipes are on it and at how many servings, what's been ticked off, and anything added by hand. The site adds up the ingredients, scales them to the servings and sorts them by aisle.
+1. Everyone uses the same password (`KITCHEN_PASSCODE`).
+2. Then they tap their name on the "Who's cooking?" screen, like a streaming service.
+3. Only admin profiles (Will) can add, change or delete profiles: open your profile, then Manage profiles.
+
+Profiles belong to a household. People in the same household share a shopping list, a plan and their private notes. Ratings, reviews, comments and added recipes are visible to everyone.
+
+## How it's built
+
+- `public/index.html` loads `public/app.css` and `public/js/app.js` (the app) and `public/js/lib.js` (helpers). No build step.
+- `public/art/` holds the illustrations, cut out from the originals in `scripts/art-src/` by `scripts/cut_art.py`, which also makes the icons in `public/icons/`.
+- `netlify/functions/api.mts` is the API at `/api/*`. Data lives in Netlify Blobs (store `two-plates`):
+  - `profiles`: the list of profiles (name, colour, picture, household, admin).
+  - `person/<id>`: each person's ratings, reviews, favourites, notes and cooking history. People only ever write their own.
+  - `home/<household>/shop` and `home/<household>/plan`: the household's shopping list and schedule.
+  - `myrecipes/<slug>`: recipes people have added. `img/<key>`: uploaded photos.
+  - `comments/<slug>` and `activity`: comments, and the "What's cooking" feed.
+- Nutrition estimates and recipe imports (`POST /api/estimate`, `POST /api/import`) use Claude through Netlify AI Gateway, so there's no API key to manage. Usage comes out of the team's Netlify credits.
+- `data/recipes.json` holds the Mob recipes: nutrition per serving, ingredients, photo paths and a method for each (`k`). Mob's data has no methods, so `scripts/write_methods.py` writes them from each recipe's ingredients and dish type.
+- Recipe photos load from Mob's image host through Netlify Image CDN (`[images]` in `netlify.toml`).
 
 ## Installing it on your phone
 
-It's a PWA: `public/manifest.webmanifest` and `public/sw.js` make it installable and let it work offline once it's been opened.
-
 - iPhone: open the site in Safari, tap Share, then Add to Home Screen.
-- Android: open it in Chrome and tap Install (or the menu, then Install app).
+- Android: open it in Chrome and tap Install.
 
-When you change `public/index.html`, bump `VERSION` in `public/sw.js` so installed copies pick up the new page. The icon is drawn by `scripts/make_icon.py`.
+When you change anything in `public/`, bump `VERSION` in `public/sw.js` so installed copies pick up the new version.
 
 ## Settings on Netlify
 
 Two environment variables, scoped to Functions:
 
-- `KITCHEN_PASSCODE`: the shared passcode. Change it in Netlify and redeploy to apply.
+- `KITCHEN_PASSCODE`: the shared password. Change it in Netlify and redeploy to apply.
 - `SESSION_SECRET`: a long random string used to sign the sign-in cookie. Changing it signs everyone out.
 
 ## Making changes
