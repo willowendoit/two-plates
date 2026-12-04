@@ -757,10 +757,61 @@ function vPicks() {
   const s = PICKS[0], r = BY[s];
   return `<h1 class="page-h display">Quick picks</h1>
     <p class="note" style="margin:0 0 14px">Would you eat this? Every answer sharpens what Tom suggests.</p>
-    ${r ? `<div class="pick">${photo(r, '', 900)}<div class="cap"><b>${esc(r.t)}</b><span class="note">${r.n[1] ? r.n[1] + 'g protein · ' : ''}${r.n[0] ? r.n[0] + ' kcal' : ''}${r.m ? ' · ' + r.m + ' min' : ''}</span></div></div>
+    ${r ? `<div class="pickstack">
+      ${BY[PICKS[1]] ? `<div class="pick under" aria-hidden="true">${photo(BY[PICKS[1]], '', 900)}<div class="cap"><b>${esc(BY[PICKS[1]].t)}</b><span class="note">&nbsp;</span></div></div>` : ''}
+      <div class="pick" data-swipe data-s="${s}">${photo(r, '', 900)}<span class="stamp yes">Yes please</span><span class="stamp no">Not for me</span><div class="cap"><b>${esc(r.t)}</b><span class="note">${r.n[1] ? r.n[1] + 'g protein · ' : ''}${r.n[0] ? r.n[0] + ' kcal' : ''}${r.m ? ' · ' + r.m + ' min' : ''}</span></div></div>
+    </div>
     <div class="pickbtns"><button type="button" class="btn" data-act="pickno" data-s="${s}">Not for me</button><button type="button" class="btn red" data-act="pickyes" data-s="${s}">Yes please</button></div>
-    <p class="note" style="text-align:center;margin-top:12px"><span class="num">${PICKS.length}</span> to go · <a href="#r-${s}">See the recipe</a></p>` : empty('That’s the lot for now. Your Home page has fresh ideas.', 'carrot', '<a class="btn dark" href="#home">Back home</a>')}`;
+    <p class="note" style="text-align:center;margin-top:12px"><span class="num">${PICKS.length}</span> to go · swipe or tap · <a href="#r-${s}">See the recipe</a></p>` : empty('That’s the lot for now. Your Home page has fresh ideas.', 'carrot', '<a class="btn dark" href="#home">Back home</a>')}`;
 }
+
+/* swipe right for yes, left for no; buttons and arrow keys do the same */
+function pickDecide(a, s) { const x = my(); if (a === 'pickyes') { x.likes[s] = 1; delete x.skips[s]; } else { x.skips[s] = 1; delete x.likes[s]; } save(); PICKS.shift(); rerender(); }
+function flyAway(c, dir, done) {
+  if (c.dataset.gone) return; c.dataset.gone = 1;
+  if (navigator.vibrate) navigator.vibrate(8);
+  const under = document.querySelector('.pick.under');
+  c.style.transition = 'transform .3s cubic-bezier(.3,.6,.4,1), opacity .3s';
+  c.style.setProperty('--yes', dir > 0 ? 1 : 0); c.style.setProperty('--no', dir < 0 ? 1 : 0);
+  c.style.transform = `translateX(${dir * 130}vw) rotate(${dir * 22}deg)`;
+  if (under) { under.style.transition = 'transform .3s ease-out'; under.style.transform = 'none'; }
+  setTimeout(done, 260);
+}
+let SW = null;
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.pick[data-swipe]');
+  if (!c || c.dataset.gone || e.button > 0 || e.target.closest('a,button')) return;
+  SW = { c, x: e.clientX, y: e.clientY, dx: 0, t: Date.now(), axis: null, id: e.pointerId, under: document.querySelector('.pick.under') };
+  c.style.transition = 'none';
+});
+document.addEventListener('pointermove', e => {
+  if (!SW || e.pointerId !== SW.id) return;
+  const dx = e.clientX - SW.x, dy = e.clientY - SW.y;
+  if (!SW.axis && Math.hypot(dx, dy) > 8) { SW.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (SW.axis === 'x') try { SW.c.setPointerCapture(e.pointerId); } catch (er) { } }
+  if (SW.axis === 'y') { SW.c.style.transform = ''; SW = null; return; }
+  if (SW.axis !== 'x') return;
+  SW.dx = dx;
+  const k = Math.min(1, Math.abs(dx) / 110);
+  SW.c.style.transform = `translateX(${dx}px) rotate(${dx / 16}deg)`;
+  SW.c.style.setProperty('--yes', dx > 0 ? k : 0); SW.c.style.setProperty('--no', dx < 0 ? k : 0);
+  if (SW.under) SW.under.style.transform = `translateY(${10 - 10 * k}px) scale(${.95 + .05 * k})`;
+});
+const endSwipe = e => {
+  if (!SW || (e.pointerId !== undefined && e.pointerId !== SW.id)) return;
+  const { c, dx, t, under } = SW; SW = null;
+  const fast = Math.abs(dx) / Math.max(1, Date.now() - t) > .55 && Math.abs(dx) > 40;
+  if (Math.abs(dx) > 100 || fast) { const dir = dx > 0 ? 1 : -1; flyAway(c, dir, () => pickDecide(dir > 0 ? 'pickyes' : 'pickno', c.dataset.s)); return; }
+  c.style.transition = 'transform .35s cubic-bezier(.3,1.4,.5,1)'; c.style.transform = ''; c.style.setProperty('--yes', 0); c.style.setProperty('--no', 0);
+  if (under) { under.style.transition = 'transform .35s'; under.style.transform = ''; }
+};
+document.addEventListener('pointerup', endSwipe);
+document.addEventListener('pointercancel', endSwipe);
+document.addEventListener('keydown', e => {
+  if (route() !== 'picks' || e.target.closest('input,textarea,select')) return;
+  const c = document.querySelector('.pick[data-swipe]'); if (!c) return;
+  if (e.key === 'ArrowRight') flyAway(c, 1, () => pickDecide('pickyes', c.dataset.s));
+  if (e.key === 'ArrowLeft') flyAway(c, -1, () => pickDecide('pickno', c.dataset.s));
+});
 
 /* ================================================================ router */
 const route = () => (location.hash || '#home').slice(1);
@@ -926,7 +977,7 @@ document.addEventListener('click', async e => {
       const r = await api('profiles/' + PE.id, { method: 'DELETE' }); if (!r.ok) { toast(r.j.error || 'Couldn’t delete that.'); return; }
       PROFILES = PROFILES.filter(p => p.id !== PE.id); closeSheet(); render(); return;
     }
-    case 'pickyes': case 'pickno': { const x = my(); if (a === 'pickyes') { x.likes[s] = 1; delete x.skips[s]; } else { x.skips[s] = 1; delete x.likes[s]; } save(); PICKS.shift(); rerender(); return; }
+    case 'pickyes': case 'pickno': { const c = document.querySelector('.pick[data-swipe]'); if (c) flyAway(c, a === 'pickyes' ? 1 : -1, () => pickDecide(a, s)); else pickDecide(a, s); return; }
   }
 });
 function shellReset() { const m = document.getElementById('main'); if (m) $app.innerHTML = ''; }
