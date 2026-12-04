@@ -205,6 +205,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet()
 /* ================================================================ screens before the app */
 let gateErr = '';
 function vGate() {
+  hideTimers();
   document.title = 'Tom';
   $app.innerHTML = `<section class="gate">
     <img class="tom" src="${art('tomato')}" alt="Tom">
@@ -218,6 +219,7 @@ function vGate() {
   setTimeout(() => document.getElementById('pw')?.focus(), 300);
 }
 function vWho() {
+  hideTimers();
   document.title = 'Who’s cooking? · Tom';
   $app.innerHTML = `<section class="who">
     <h1 class="display">Who’s cooking?</h1>
@@ -251,12 +253,17 @@ function updateBadge() {
 }
 
 /* ================================================================ home */
-let forWho = null; // which profiles recommendations are for
+let forWho = null; // which profiles recommendations are for (remembered per profile)
+function whoIds() {
+  if (!forWho && ME) { try { forWho = JSON.parse(localStorage.getItem('tom-forwho-' + ME) || 'null'); } catch (e) { } }
+  return forWho && forWho.length && forWho.every(id => PROFILES.some(p => p.id === id)) ? forWho : [ME];
+}
+const cookCount = () => whoIds().length; // Just me = 1, with Ella = 2 …
 function vHome() {
   const m = me();
   const hr = new Date().getHours();
   const hi = hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening';
-  const ids = forWho && forWho.every(id => PROFILES.some(p => p.id === id)) ? forWho : [ME];
+  const ids = whoIds();
   const recs = recommend(ids, 12);
   const others = PROFILES.filter(p => p.id !== ME).sort((a, b) => (b.home === m.home) - (a.home === m.home));
   // the week strip
@@ -343,10 +350,116 @@ async function setWake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wakeWanted && !wakeLock) setWake(true); });
 
+/* ---------------------------------------------------------------- cooking timers
+   Times in a method step ("8–10 min", "1 hr 15 min", "30 seconds") become buttons. A tap starts a timer that
+   sits above the nav bar on every page, keeps the screen awake while it runs and rings when it's done.
+   Ranges count down to the lower number so you can check early, with +1 min to keep going. */
+const TIME_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|hr|h|minutes?|mins?|min|seconds?|secs?|sec)\b(?:\s*(?:and\s*)?(\d+)\s*(minutes?|mins?|min)\b)?/gi;
+const unitSec = u => /^h/i.test(u) ? 3600 : /^m/i.test(u) ? 60 : 1;
+function timerise(html, slug, title, step) {
+  return html.replace(TIME_RE, (m, a, b, u, extra) => {
+    const sec = Math.round(+a * unitSec(u) + (extra ? +extra * 60 : 0));
+    if (!sec || sec > 24 * 3600) return m;
+    return `<button type="button" class="tbtn" data-act="timer" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${esc(m)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>${m}</button>`;
+  });
+}
+const hideTimers = () => { const d = document.getElementById('timers'); if (d) d.hidden = true; document.documentElement.style.setProperty('--dock', '0px'); };
+let TIMERS = [];
+try { TIMERS = JSON.parse(localStorage.getItem('tom-timers') || '[]'); } catch (e) { }
+const saveTimers = () => { try { localStorage.setItem('tom-timers', JSON.stringify(TIMERS)); } catch (e) { } };
+const tLeft = t => t.end ? Math.max(0, Math.round((t.end - Date.now()) / 1000)) : t.left;
+const fmtT = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
+let audio = null, ringing = null, timerTick = null, timerLock = null;
+function unlockAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // ring even with the iPhone on silent
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(0);
+  } catch (e) { }
+}
+function chime() {
+  if (!audio) return;
+  try {
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime;
+    [0, .18, .36].forEach((d, k) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine'; o.frequency.value = k === 2 ? 1320 : 990;
+      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(.35, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + d + .16);
+      o.connect(g); g.connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + .18);
+    });
+  } catch (e) { }
+}
+function startRinging() {
+  if (ringing) return;
+  let n = 0;
+  const ring = () => { chime(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); if (++n > 90) stopRinging(); };
+  ring(); ringing = setInterval(ring, 1400);
+}
+function stopRinging() { clearInterval(ringing); ringing = null; if (navigator.vibrate) navigator.vibrate(0); }
+async function holdScreenForTimers(on) {
+  try {
+    if (on && !timerLock && 'wakeLock' in navigator && document.visibilityState === 'visible') { timerLock = await navigator.wakeLock.request('screen'); timerLock.addEventListener('release', () => { timerLock = null; }); }
+    else if (!on && timerLock) { await timerLock.release(); timerLock = null; }
+  } catch (e) { }
+}
+function startTimer(d) {
+  unlockAudio();
+  const sec = +d.sec;
+  const t = { id: Date.now().toString(36), s: d.slug, title: d.title, step: +d.step, txt: d.txt, dur: sec, end: Date.now() + sec * 1000, left: sec, done: false };
+  TIMERS.push(t); saveTimers(); drawTimers();
+  toast(`Timer started · ${fmtT(sec)}`);
+}
+function timerAct(act, id) {
+  const t = TIMERS.find(x => x.id === id); if (!t) return;
+  if (act === 'pause') { t.left = tLeft(t); t.end = null; }
+  else if (act === 'resume') { unlockAudio(); t.end = Date.now() + t.left * 1000; }
+  else if (act === 'add') {
+    unlockAudio(); t.dur += 60;
+    if (t.done) { t.done = false; t.end = Date.now() + 60000; t.dur = 60; }
+    else if (t.end) t.end += 60000;
+    else t.left += 60;
+  }
+  else if (act === 'stop') TIMERS = TIMERS.filter(x => x !== t);
+  if (!TIMERS.some(x => x.done)) stopRinging();
+  saveTimers(); drawTimers();
+}
+function drawTimers() {
+  let dock = document.getElementById('timers');
+  if (!dock) { dock = document.createElement('div'); dock.id = 'timers'; dock.className = 'timers'; dock.setAttribute('aria-live', 'polite'); document.body.appendChild(dock); }
+  dock.hidden = !TIMERS.length || !ME;
+  dock.innerHTML = TIMERS.map(t => {
+    const left = tLeft(t), pct = t.dur ? Math.min(100, 100 * (1 - left / t.dur)) : 100, paused = !t.end && !t.done;
+    return `<div class="timer${t.done ? ' ring' : ''}${paused ? ' paused' : ''}" data-id="${t.id}" style="--p:${pct}%">
+      <a class="tl" href="#r-${esc(t.s)}"><b class="num" data-left>${t.done ? 'Done' : fmtT(left)}</b><span>${esc(t.title)} · step ${t.step}</span></a>
+      ${t.done ? `<button type="button" data-act="tim" data-do="add" data-id="${t.id}">+1 min</button>`
+        : `<button type="button" data-act="tim" data-do="${paused ? 'resume' : 'pause'}" data-id="${t.id}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>'}</button>`}
+      <button type="button" data-act="tim" data-do="stop" data-id="${t.id}" aria-label="${t.done ? 'Stop the alarm' : 'Cancel timer'}">${t.done ? 'Stop' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</button>
+    </div>`;
+  }).join('');
+  document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 10 + 'px');
+  const running = TIMERS.some(t => t.end && !t.done);
+  holdScreenForTimers(running);
+  if (TIMERS.length && !timerTick) timerTick = setInterval(tickTimers, 250);
+  if (!TIMERS.length && timerTick) { clearInterval(timerTick); timerTick = null; }
+}
+function tickTimers() {
+  let redraw = false;
+  for (const t of TIMERS) {
+    if (t.end && !t.done && tLeft(t) <= 0) { t.done = true; t.end = null; t.left = 0; redraw = true; toast(`${t.title}: step ${t.step} timer is done`); }
+    const el = document.querySelector(`.timer[data-id="${t.id}"]`);
+    if (el && !t.done) { el.querySelector('[data-left]').textContent = fmtT(tLeft(t)); el.style.setProperty('--p', Math.min(100, 100 * (1 - tLeft(t) / t.dur)) + '%'); }
+  }
+  if (redraw) { saveTimers(); drawTimers(); }
+  if (TIMERS.some(t => t.done)) startRinging();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && TIMERS.length) { tickTimers(); drawTimers(); } });
+
 function vRecipe(s) {
   const r = BY[s];
   if (!r) return empty('That recipe isn’t here any more.', 'onion', '<a class="btn" href="#home">Back home</a>');
-  if (RS.s !== s) { RS.s = s; RS.sv = onList(s) || r.sv || 2; RS.done = {}; RS.got = {}; loadComments(s); }
+  if (RS.s !== s) { RS.s = s; RS.sv = onList(s) || cookCount(); RS.done = {}; RS.got = {}; loadComments(s); }
   document.title = r.t + ' · Tom';
   const f = RS.sv / (r.sv || RS.sv);
   const main = r.i.filter(x => !x[2]), serve = r.i.filter(x => x[2]);
@@ -397,7 +510,7 @@ function vRecipe(s) {
 
     <section class="sec" id="method">
       <div class="sec-h"><h2>Method</h2>${'wakeLock' in navigator ? `<button type="button" class="toggle" data-act="wake" aria-pressed="${!!wakeLock}"><i></i>Keep screen on</button>` : ''}</div>
-      ${r.k && r.k.length ? `<ol class="method">${r.k.map((st, k) => `<li data-act="step" data-k="${k}" class="${RS.done[k] ? 'done' : ''}" role="button" aria-pressed="${!!RS.done[k]}"><span>${esc(st)}</span></li>`).join('')}</ol>` : empty('No method yet.', 'carrot')}
+      ${r.k && r.k.length ? `<ol class="method">${r.k.map((st, k) => `<li data-act="step" data-k="${k}" class="${RS.done[k] ? 'done' : ''}" role="button" aria-pressed="${!!RS.done[k]}"><span>${timerise(esc(st), s, r.t, k + 1)}</span></li>`).join('')}</ol>` : empty('No method yet.', 'carrot')}
       ${!r.user ? `<p class="note">Written from the ingredient list, so treat timings as a guide. <a href="https://www.mob.co.uk/recipes/${s}" target="_blank" rel="noopener">Mob’s original ↗</a></p>` : ''}
     </section>
 
@@ -684,10 +797,10 @@ document.addEventListener('click', async e => {
       toast(f[s] ? 'Saved to your favourites' : 'Taken out of favourites'); return;
     }
     case 'quicklist': {
-      stop(); if (onList(s)) { SHOP.recipes = SHOP.recipes.filter(x => x.s !== s); toast('Taken off the shopping list'); } else { addToShop(s); toast('On the shopping list · ' + onList(s) + ' servings'); }
+      stop(); if (onList(s)) { SHOP.recipes = SHOP.recipes.filter(x => x.s !== s); toast('Taken off the shopping list'); } else { addToShop(s, cookCount()); toast('On the shopping list · ' + onList(s) + ' servings'); }
       saveHome('shop'); b.setAttribute('aria-pressed', String(!!onList(s))); return;
     }
-    case 'forwho': forWho = b.dataset.ids.split(','); rerender(); return;
+    case 'forwho': forWho = b.dataset.ids.split(','); try { localStorage.setItem('tom-forwho-' + ME, JSON.stringify(forWho)); } catch (e) { } RS.s = null; rerender(); return;
     case 'filterfriends': X.f = 'friends'; X.sort = 'new'; return;
     case 'xf': X.f = b.dataset.v; X.shown = 24; rerender(); return;
     case 'xg': X.g = b.dataset.v; X.shown = 24; rerender(); return;
@@ -696,6 +809,8 @@ document.addEventListener('click', async e => {
     case 'got': RS.got[b.dataset.k] = !RS.got[b.dataset.k]; b.classList.toggle('got', !!RS.got[b.dataset.k]); b.setAttribute('aria-checked', String(!!RS.got[b.dataset.k])); return;
     case 'step': RS.done[b.dataset.k] = !RS.done[b.dataset.k]; b.classList.toggle('done', !!RS.done[b.dataset.k]); b.setAttribute('aria-pressed', String(!!RS.done[b.dataset.k])); return;
     case 'wake': wakeWanted = !wakeLock; setWake(wakeWanted); return;
+    case 'timer': stop(); startTimer(b.dataset); return;
+    case 'tim': stop(); timerAct(b.dataset.do, b.dataset.id); return;
     case 'addlist': { if (onList(s) && onList(s) === RS.sv) { SHOP.recipes = SHOP.recipes.filter(x => x.s !== s); saveHome('shop'); toast('Taken off the shopping list'); } else { const had = onList(s); addToShop(s, RS.sv); toast(had ? 'List updated to ' + RS.sv + ' servings' : 'Added to the shopping list'); } rerender(); return; }
     case 'cooked': { my().cooked.push({ s, d: new Date().toISOString() }); save(); toast('Nice. Logged as cooked today.'); rerender(); return; }
     case 'rate': { const v = +b.dataset.v; if (my().ratings[s] === v) delete my().ratings[s]; else my().ratings[s] = v; save(); rerender(); return; }
@@ -861,6 +976,7 @@ async function loadApp() {
   if (act.ok) ACTIVITY = act.j.activity || [];
   $app.innerHTML = '';
   render();
+  drawTimers();
 }
 async function boot() {
   document.getElementById('offline').hidden = navigator.onLine;
@@ -896,7 +1012,7 @@ if (standalone) {
   let lastTap = 0;
   document.addEventListener('touchend', e => {
     const now = Date.now();
-    if (now - lastTap < 300 && !e.target.closest('input,textarea,select')) e.preventDefault();
+    if (now - lastTap < 300 && !e.target.closest('input,textarea,select,button,a,[data-act]')) e.preventDefault();
     lastTap = now;
   }, { passive: false });
 }
