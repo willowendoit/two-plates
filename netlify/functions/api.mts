@@ -63,7 +63,10 @@ function session(req: Request): { pid: string } | null {
 }
 
 /* ---------------------------------------------------------------- profiles */
-type Profile = { id: string; name: string; colour: string; avatar: string; home: string; admin?: 1; created?: string };
+type Profile = { id: string; name: string; colour: string; avatar: string; home: string; admin?: 1; created?: string; free?: string[] };
+// Things a person can't eat. Recipes containing them are hidden for that person.
+const ALLERGENS = ["gluten", "dairy", "egg", "soy", "nuts"];
+const cleanFree = (v: any): string[] => (Array.isArray(v) ? ALLERGENS.filter((a) => v.includes(a)) : []);
 const SEED: Profile[] = [
   { id: "will", name: "Will", colour: "#F2B33D", avatar: "tomato", home: "will-ella", admin: 1 },
   { id: "ella", name: "Ella", colour: "#DCE8D2", avatar: "garlic", home: "will-ella" },
@@ -85,7 +88,8 @@ function cleanProfileInput(b: any, existing?: Profile): Omit<Profile, "id"> | st
   const avatar = AVATAR.test(b?.avatar) ? b.avatar : existing?.avatar || "tomato";
   const home0 = existing?.home;
   const home = typeof b?.home === "string" && ID.test(b.home) ? b.home : home0 || "";
-  return { name, colour, avatar, home, ...(existing?.admin ? { admin: 1 as const } : {}) };
+  const free = b && "free" in b ? cleanFree(b.free) : existing?.free || [];
+  return { name, colour, avatar, home, free, ...(existing?.admin ? { admin: 1 as const } : {}) };
 }
 
 /* ---------------------------------------------------------------- per-person state */
@@ -358,7 +362,7 @@ export default async (req: Request) => {
   const me = profiles.find((p) => p.id === sess.pid) || null;
 
   if (path === "profiles" && method === "GET") {
-    return json({ me: me?.id || null, profiles: profiles.map(({ id, name, colour, avatar, home, admin }) => ({ id, name, colour, avatar, home, ...(admin ? { admin } : {}) })) });
+    return json({ me: me?.id || null, profiles: profiles.map(({ id, name, colour, avatar, home, admin, free }) => ({ id, name, colour, avatar, home, free: free || [], ...(admin ? { admin } : {}) })) });
   }
   if (path === "profile/select" && method === "POST") {
     const body = await req.json().catch(() => null);
@@ -379,6 +383,15 @@ export default async (req: Request) => {
 
   if (!me) return err("Pick a profile first.", 403);
   const isAdmin = !!me.admin;
+
+  /* ---- your own dietary needs: anyone can set these for themselves ---- */
+  if (path === "profile/free" && method === "POST") {
+    const body = await req.json().catch(() => null);
+    const idx = profiles.findIndex((p) => p.id === me.id);
+    profiles[idx] = { ...profiles[idx], free: cleanFree(body?.free) };
+    await saveProfiles(profiles);
+    return json({ ok: true, free: profiles[idx].free });
+  }
 
   /* ---- managing profiles (admins only) ---- */
   if (path === "profiles" && method === "POST") {
