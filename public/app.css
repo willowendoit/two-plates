@@ -102,7 +102,7 @@ h1,h2,h3{margin:0}
 .btn.block{width:100%}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.small{min-height:38px;padding:0 12px;border-radius:11px;font-size:14px}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-padding-inline:16px;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;border:0;border-radius:999px;padding:9px 14px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);font-size:14px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);box-shadow:none}
@@ -117,7 +117,7 @@ h1,h2,h3{margin:0}
 .arrow-note{display:inline-flex;align-items:flex-end;gap:6px;font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--red-ink)}
 
 /* ---------------------------------------------------------------- recipe cards */
-.row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+.row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}
 .rc{flex:0 0 auto;width:min(62vw,250px);scroll-snap-align:start;text-decoration:none;display:flex;flex-direction:column;gap:8px;position:relative}
 .rc .ph{width:100%;aspect-ratio:1/1.08;border-radius:var(--r);object-fit:cover;background:var(--paper-2)}
@@ -216,6 +216,7 @@ h1,h2,h3{margin:0}
 .toggle i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
 .toggle[aria-pressed="true"] i{background:var(--green)}
 .toggle[aria-pressed="true"] i::after{left:19px}
+.sec-h .toggle{align-self:center;padding:6px 16px 6px 6px;background:var(--card);color:var(--ink);text-decoration:none}
 .stars{display:inline-flex;gap:2px}
 .stars button{border:0;background:none;padding:4px;font-size:30px;line-height:1;color:var(--paper-2)}
 .stars button.on{color:var(--mustard)}
