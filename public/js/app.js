@@ -207,14 +207,7 @@ let gateErr = '';
 function vGate() {
   document.title = 'Tom';
   $app.innerHTML = `<section class="gate">
-    <div class="scatter" aria-hidden="true">
-      <img src="${art('garlic')}" alt="" style="left:-24px;top:9%;transform:rotate(-18deg)">
-      <img src="${art('chilli')}" alt="" style="right:-18px;top:16%;transform:rotate(24deg)">
-      <img src="${art('carrot')}" alt="" style="left:6%;bottom:6%;transform:rotate(12deg)">
-      <img src="${art('onion')}" alt="" style="right:4%;bottom:10%;transform:rotate(-10deg)">
-    </div>
-    <img class="tom" src="${art('tomato')}" alt="">
-    <h1 class="display">Tom</h1>
+    <img class="tom" src="${art('tomato')}" alt="Tom">
     <form id="gateform" autocomplete="on">
       <label class="sr" for="pw">Password</label>
       <input id="pw" name="password" type="password" placeholder="Password" autocomplete="current-password" enterkeyhint="go" required>
@@ -227,7 +220,6 @@ function vGate() {
 function vWho() {
   document.title = 'Who’s cooking? · Tom';
   $app.innerHTML = `<section class="who">
-    <img class="mini" src="${art('tomato')}" alt="">
     <h1 class="display">Who’s cooking?</h1>
     <div class="faces">${PROFILES.map((p, k) => `<button type="button" class="face" data-act="pick" data-id="${p.id}" style="animation-delay:${k * 60}ms">
       <span class="pic" style="background:${esc(p.colour)}">${p.avatar && p.avatar.startsWith('img:') ? `<img class="photo" src="/api/img/${p.avatar.slice(4)}" alt="">` : `<img src="${art(ART.includes(p.avatar) ? p.avatar : 'tomato')}" alt="">`}</span>
