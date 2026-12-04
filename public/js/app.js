@@ -236,7 +236,7 @@ const TABS = [['home', 'Home', I.home], ['explore', 'Explore', I.search], ['add'
 function shell() {
   if (document.getElementById('main')) return;
   $app.innerHTML = `<header class="top">
-      <a class="brand" href="#home"><img src="${art('tomato')}" alt="">Tom</a>
+      <a class="brand" href="#home" aria-label="Home"><img src="${art('tomato')}" alt=""></a>
       <nav class="deskNav" aria-label="Main">${TABS.map(([id, l]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'addlink' : ''}">${id === 'add' ? '+ Add a recipe' : l}${id === 'shop' ? ' <span class="badge" data-shopcount hidden style="position:static"></span>' : ''}</a>`).join('')}</nav>
       <span class="sp"></span>
       <button type="button" class="avbtn" data-act="menu" aria-label="Your profile and settings">${face(me())}</button>
