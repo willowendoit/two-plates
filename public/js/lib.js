@@ -160,3 +160,50 @@ export const isoDay = d => { const x = new Date(d); x.setMinutes(x.getMinutes() 
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 export const startOfWeek = d => { const x = new Date(d); x.setHours(12, 0, 0, 0); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); };
 export const dayName = (d, long) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' });
+
+/* ---------------------------------------------------------------- free from
+   Works out from ingredient names whether a recipe contains gluten, dairy, egg, soy or nuts.
+   "has" means the ingredient itself contains it; "check" means it often does (stock cubes, sauces,
+   chocolate) so the label needs checking. It reads names only, so it's a guide, not a guarantee. */
+export const FREE = { gluten: 'Gluten', dairy: 'Dairy', egg: 'Egg', soy: 'Soy', nuts: 'Nuts' };
+const R = s => new RegExp(s, 'i');
+const RULES = {
+  gluten: {
+    not: R('gluten[- ]free|\\bgf\\b|chickpea flour|gram flour|corn ?flour|cornstarch|rice flour|buckwheat|rice noodle|rice vermicelli|rice paper|mung bean|corn tortilla|cauliflower rice|potato (flour|starch)|everything bagel seasoning'),
+    has: R('flour|bread|breadcrumb|panko|baguette|ciabatta|focaccia|sourdough|brioche|bagel|croissant|\\bnaan|pitta|flatbread|\\broti\\b|paratha|\\bwraps?\\b|tortilla(?! chips)|pasta|spaghetti|linguine|penne|fusilli|farfalle|rigatoni|orzo|macaroni|conchigli|ditalini|orecchiette|paccheri|pastina|spirali|fregola|couscous|bulgur|freekeh|spelt|barley|wheat|\\budon|ramen|instant noodle|egg noodle|soba|gnocchi|pastry|filo|wonton|chinese pancake|biscuit|soy sauce|shoyu|kecap manis|sweet soy|hoisin|teriyaki|malt vinegar|gochujang|shaoxing|marmite|fish finger|breaded|seitan|beer|rye'),
+    check: R('stock|bouillon|broth|\\boats?\\b|granola|cornflake|worcestershire|henderson|oyster sauce|\\bmiso|chilli bean sauce|katsu|crisps|cracker|sausage|xo sauce|poppadom|mixed grains|taco seasoning|fajita seasoning|cajun|planted|noodle|\\btamari\\b'),
+  },
+  dairy: {
+    not: R('coconut|almond milk|oat milk|soya|\\bsoy|vegan|butter ?beans?|butternut|peanut butter|nut butter|almond butter|cashew butter|biscoff spread|dairy[- ]free|cocoa butter|plant-based'),
+    has: R('milk|butter|lurpak|cheese|cheddar|parmesan|mozzarella|feta|halloumi|paneer|ricotta|mascarpone|manchego|pecorino|queso|labneh|kefir|yoghurt|yogurt|skyr|cream|crème fraîche|creme fraiche|ghee|tzatziki|whey|pesto|garlic bread|brioche|croissant'),
+    check: R('protein powder|chocolate|naan|korma|tikka masala|katsu|granola|breaded|fish finger|tartar'),
+  },
+  egg: {
+    not: R('vegan|egg[- ]free|eggplant|rice noodle|rice vermicelli|flat rice|mung bean'),
+    has: R('\\beggs?\\b|egg yolk|mayonnaise|kewpie|brioche|tartar sauce'),
+    check: R('fresh pasta|lasagne|tagliatelle|pappardelle|ravioli|tortellini|ramen|instant noodle|wonton|gnocchi|naan|croissant|breaded|fish finger'),
+  },
+  soy: {
+    not: R('soy[- ]free|planted'),
+    has: R('\\bsoy|soya|tofu|tempeh|edamame|\\bmiso|\\btamari\\b|shoyu|kecap manis|teriyaki|hoisin|textured soy|chilli bean sauce|gochujang'),
+    check: R('furikake|oyster sauce|xo sauce|katsu|chocolate|vegan (butter|cream cheese|mayonnaise|yoghurt|feta|greek yoghurt)|protein powder|stock cube|bouillon|curry laksa'),
+  },
+  nuts: {
+    not: R('nutmeg|butternut|coconut|chestnut mushroom|nutritional|doughnut|water chestnut|pine ?apple'),
+    has: R('almond|cashew|hazelnut|walnut|pecan|pistachio|pine nut|macadamia|brazil nut|peanut|\\bnuts?\\b|nut butter|satay|praline|marzipan|pesto'),
+    check: R('granola|korma|curry laksa|mole|romesco|dukkah'),
+  },
+};
+export function allergens(ingredients) {
+  const out = {};
+  for (const k in RULES) out[k] = { has: [], check: [] };
+  for (const x of ingredients || []) {
+    const n = String(x[1] || '').toLowerCase();
+    for (const [k, r] of Object.entries(RULES)) {
+      if (r.not.test(n)) continue;
+      if (r.has.test(n)) out[k].has.push(x[1]);
+      else if (r.check.test(n)) out[k].check.push(x[1]);
+    }
+  }
+  return out;
+}

@@ -2,7 +2,7 @@
    Gate (password) -> Who's cooking (profiles) -> the app. */
 import {
   esc, cap, parseQty, fmtAmt, scaledQty, buildList, amtText, AISLE_ORDER, AISLE_LABEL,
-  parseIngredientLine, parseMethod, buildVectors, dot, daysAgo, shrinkImage, isoDay, addDays, startOfWeek, dayName
+  parseIngredientLine, parseMethod, buildVectors, dot, daysAgo, shrinkImage, isoDay, addDays, startOfWeek, dayName, FREE, allergens
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -56,6 +56,15 @@ let PROFILES = [], ME = null, STATE = {}, BASE = { recipes: [], photos: {}, base
 let SHOP = { recipes: [], have: {}, extra: [] }, PLAN = { items: [] }, ACTIVITY = [], COMMENTS = {};
 const P = id => PROFILES.find(p => p.id === id) || { id, name: 'Someone', colour: '#ECE2CC', avatar: 'tomato' };
 const me = () => P(ME);
+/* free from: what each person can't eat, and what each recipe contains (worked out from ingredient names) */
+const ALG = {};
+const algOf = r => ALG[r.s] || (ALG[r.s] = allergens(r.i));
+const freeOf = ids => [...new Set(ids.flatMap(id => P(id).free || []))];
+const safeFor = (r, free) => !free.length || free.every(k => !algOf(r)[k].has.length);
+const checksFor = (r, free) => [...new Set(free.flatMap(k => algOf(r)[k].check))];
+const listAnd = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || '';
+const listOr = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a[0] || '';
+const freeWords = free => listOr(free.map(k => FREE[k].toLowerCase()));
 const my = () => STATE[ME] || (STATE[ME] = blankPerson());
 const blankPerson = () => ({ ratings: {}, favs: {}, likes: {}, skips: {}, notes: {}, reviews: {}, cooked: [] });
 const household = () => PROFILES.filter(p => p.home === me().home);
@@ -65,6 +74,7 @@ function normaliseUser(r) {
   return { s: r.s, t: r.t, n: r.n || [0, 0, 0, 0, 0, 0, 0], m: r.m || 0, p: r.p || 'other', ml: r.ml || [], d: r.d || [], ty: [], sv: r.sv || 2, i: r.i || [], k: r.k || [], f: 1, img: r.img, by: r.by, est: r.est, about: r.about, src: r.src, created: r.created, user: 1 };
 }
 function rebuildRecipes() {
+  for (const k in ALG) delete ALG[k];
   D = [...USER.map(normaliseUser), ...BASE.recipes];
   BY = Object.fromEntries(D.map(r => [r.s, r]));
   IDX = Object.fromEntries(D.map((r, i) => [r.s, i]));
@@ -135,7 +145,8 @@ const touched = (u, s) => { const x = STATE[u]; return x && (s in x.ratings || s
 function recommend(ids, count, exclude = new Set()) {
   const profs = ids.map(u => ({ u, pr: tasteOf(u) }));
   const cands = [];
-  D.forEach((r, i) => { if (!exclude.has(r.s) && !ids.some(u => touched(u, r.s))) cands.push(i); });
+  const fr = freeOf(ids);
+  D.forEach((r, i) => { if (!exclude.has(r.s) && !ids.some(u => touched(u, r.s)) && safeFor(r, fr)) cands.push(i); });
   const per = profs.map(({ u, pr }) => {
     if (!pr) return null;
     const raw = cands.map(i => dot(pr.p, VEC[i])), mx = Math.max(0.0001, ...raw), m = {};
@@ -283,6 +294,7 @@ function vHome() {
         <button type="button" class="chip" data-act="forwho" data-ids="${ME}" aria-pressed="${ids.length === 1}">Just me</button>
         ${others.slice(0, 8).map(p => `<button type="button" class="chip" data-act="forwho" data-ids="${ME},${p.id}" aria-pressed="${ids.length === 2 && ids[1] === p.id}">${face(p, 'sm')}With ${esc(p.name)}</button>`).join('')}
       </div>` : ''}
+      ${(() => { const fr = freeOf(ids); if (!fr.length) return ''; const who = ids.filter(id => (P(id).free || []).length).map(id => id === ME ? 'you' : P(id).name); return `<p class="freenote">Leaving out ${freeWords(fr)} for ${listAnd(who)}</p>`; })()}
       ${row(recs)}
     </section>
     <section class="sec">
@@ -310,10 +322,12 @@ function feedItem(a) {
 
 /* ================================================================ explore */
 const X = { q: '', g: 'all', f: '', sort: 'top', shown: 24 };
+const myFree = () => me().free || [];
 function filtered() {
-  const q = X.q.trim().toLowerCase();
+  const q = X.q.trim().toLowerCase(), fr = myFree();
   let list = D.filter(r => {
     if (X.g !== 'all' && r.p !== X.g) return false;
+    if (!safeFor(r, fr)) return false;
     if (X.f === 'friends' && !r.user) return false;
     if (X.f === 'favs' && !isFav(r.s)) return false;
     if (X.f === 'quick' && !(r.m && r.m <= 30)) return false;
@@ -332,9 +346,11 @@ function vExplore() {
     <div class="search"><label class="sr" for="q">Search recipes</label><input id="q" type="search" placeholder="Search dishes or ingredients" value="${esc(X.q)}" autocomplete="off" enterkeyhint="search"></div>
     <div class="chips" role="group" aria-label="Filters">${[['', 'Everything'], ['friends', 'Friends’ recipes'], ['favs', 'Favourites'], ['quick', '30 min or less'], ['light', 'Under 600 kcal'], ['veggie', 'Veggie']].map(([v, l]) => `<button type="button" class="chip" data-act="xf" data-v="${v}" aria-pressed="${X.f === v}">${l}</button>`).join('')}</div>
     <div class="chips" role="group" aria-label="Protein" style="margin-top:8px">${[['all', 'All proteins'], ...Object.entries(GROUPS)].map(([v, l]) => `<button type="button" class="chip" data-act="xg" data-v="${v}" aria-pressed="${X.g === v}">${l}</button>`).join('')}</div>
+    <div class="chips free" role="group" aria-label="Free from" style="margin-top:8px"><span class="chiplab">Free from</span>${Object.entries(FREE).map(([k, l]) => `<button type="button" class="chip" data-act="xfree" data-v="${k}" aria-pressed="${myFree().includes(k)}">${myFree().includes(k) ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>' : ''}${l}</button>`).join('')}</div>
+    ${myFree().length ? `<p class="freenote">Hiding anything with ${freeWords(myFree())}. Tom works this out from ingredient names, so check labels on stock, sauces and anything packaged.</p>` : ''}
     <div class="sortrow"><span class="note num">${list.length} recipe${list.length === 1 ? '' : 's'}</span>
       <label><span class="sr">Sort by</span><select id="xsort">${[['top', 'Top rated'], ['protein', 'Most protein'], ['lean', 'Protein per calorie'], ['quick', 'Quickest'], ['new', 'Newest added']].map(([v, l]) => `<option value="${v}" ${X.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    ${list.length ? `<div class="grid" id="xgrid">${list.slice(0, X.shown).map(r => card(r, '', { small: true })).join('')}</div>
+    ${list.length ? `<div class="grid" id="xgrid">${list.slice(0, X.shown).map(r => { const c = checksFor(r, myFree()); return card(r, c.length ? 'Check: ' + c.slice(0, 2).join(', ') : '', { small: true }); }).join('')}</div>
     ${list.length > X.shown ? `<div style="display:flex;justify-content:center;margin-top:20px"><button class="btn" data-act="more">Show more</button></div>` : ''}` : empty('Nothing matches that. Try another word or fewer filters.', 'chilli')}`;
 }
 
@@ -456,6 +472,14 @@ function tickTimers() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && TIMERS.length) { tickTimers(); drawTimers(); } });
 
+function freeWarn(r) {
+  const fr = freeOf(whoIds().concat(ME));
+  if (!fr.length) return '';
+  const a = algOf(r), has = fr.filter(k => a[k].has.length), chk = fr.filter(k => !a[k].has.length && a[k].check.length);
+  if (!has.length && !chk.length) return `<p class="freewarn ok">${I.check}<span>No ${freeWords(fr)} in the ingredients. Still check labels on anything packaged.</span></p>`;
+  return `${has.length ? `<p class="freewarn bad"><b>Contains ${listAnd(has.map(k => FREE[k].toLowerCase()))}</b><span>${has.map(k => `${FREE[k]}: ${esc(listAnd([...new Set(a[k].has)]))}`).join(' · ')}</span></p>` : ''}
+    ${chk.length ? `<p class="freewarn chk"><b>Check the labels</b><span>${chk.map(k => `${esc(listAnd([...new Set(a[k].check)]))} can contain ${FREE[k].toLowerCase()}`).join(' · ')}</span></p>` : ''}`;
+}
 function vRecipe(s) {
   const r = BY[s];
   if (!r) return empty('That recipe isn’t here any more.', 'onion', '<a class="btn" href="#home">Back home</a>');
@@ -501,6 +525,7 @@ function vRecipe(s) {
       </div>
     </section>
 
+    ${freeWarn(r)}
     <section class="sec">
       <div class="sec-h"><h2>Ingredients</h2>
         <span class="stepper" role="group" aria-label="Servings"><button type="button" data-act="sv" data-d="-1" aria-label="Fewer servings" ${RS.sv <= 1 ? 'disabled' : ''}>−</button><output>${RS.sv} ${RS.sv === 1 ? 'serving' : 'servings'}</output><button type="button" data-act="sv" data-d="1" aria-label="More servings" ${RS.sv >= 24 ? 'disabled' : ''}>+</button></span></div>
@@ -720,6 +745,7 @@ function profileSheetHtml() {
       ${homes.map(h => `<option value="${esc(h)}" ${PE.home === h ? 'selected' : ''}>${esc(homeName(h))}</option>`).join('')}
       ${!isNew ? `<option value="__own">Move to their own household</option>` : ''}
     </select></label>
+    <div class="field" style="margin-bottom:18px"><span>Can’t eat</span><small>Recipes with these are hidden for them, and left out when someone cooks with them.</small><div class="chips" style="margin:6px 0 0;padding:0;flex-wrap:wrap">${Object.entries(FREE).map(([k, l]) => `<button type="button" class="chip" data-act="pefree" data-v="${k}" aria-pressed="${(PE.free || []).includes(k)}">${l}</button>`).join('')}</div></div>
     <button type="button" class="btn red block" data-act="pesave">${isNew ? 'Add profile' : 'Save'}</button>
     ${!isNew && PE.id !== ME ? `<button type="button" class="btn block" style="margin-top:8px;color:var(--red-ink)" data-act="pedelete">Delete profile</button>` : ''}`;
 }
@@ -804,6 +830,13 @@ document.addEventListener('click', async e => {
     case 'filterfriends': X.f = 'friends'; X.sort = 'new'; return;
     case 'xf': X.f = b.dataset.v; X.shown = 24; rerender(); return;
     case 'xg': X.g = b.dataset.v; X.shown = 24; rerender(); return;
+    case 'xfree': {
+      const cur = myFree(), k = b.dataset.v, next = cur.includes(k) ? cur.filter(x => x !== k) : cur.concat(k);
+      const m = PROFILES.find(p => p.id === ME); if (m) m.free = next; X.shown = 24; rerender();
+      const r = await api('profile/free', { method: 'POST', body: { free: next } });
+      if (!r.ok) toast('Couldn’t save that just now, it’ll only last this visit.');
+      return;
+    }
     case 'more': X.shown += 24; rerender(); return;
     case 'sv': RS.sv = Math.max(1, Math.min(24, RS.sv + +b.dataset.d)); rerender(); return;
     case 'got': RS.got[b.dataset.k] = !RS.got[b.dataset.k]; b.classList.toggle('got', !!RS.got[b.dataset.k]); b.setAttribute('aria-checked', String(!!RS.got[b.dataset.k])); return;
@@ -875,11 +908,12 @@ document.addEventListener('click', async e => {
       PE = { ...p }; openSheet(profileSheetHtml(), 'Profile'); return;
     }
     case 'pecolour': PE.name = document.getElementById('pe_name').value; PE.home = document.getElementById('pe_home').value; PE.colour = b.dataset.v; document.querySelector('.sheet').innerHTML = '<div class="grab"></div>' + profileSheetHtml(); return;
+    case 'pefree': { const k = b.dataset.v; PE.free = (PE.free || []).includes(k) ? PE.free.filter(x => x !== k) : (PE.free || []).concat(k); b.setAttribute('aria-pressed', String(PE.free.includes(k))); return; }
     case 'peav': PE.name = document.getElementById('pe_name').value; PE.home = document.getElementById('pe_home').value; PE.avatar = b.dataset.v; document.querySelector('.sheet').innerHTML = '<div class="grab"></div>' + profileSheetHtml(); return;
     case 'pesave': {
       const name = document.getElementById('pe_name').value.trim(); if (!name) { toast('Give them a name.'); return; }
       let home = document.getElementById('pe_home').value; if (home === '__own') home = 'h-' + Math.random().toString(36).slice(2, 8);
-      const body = { name, colour: PE.colour, avatar: PE.avatar, home };
+      const body = { name, colour: PE.colour, avatar: PE.avatar, home, free: PE.free || [] };
       b.disabled = true;
       const r = PE.id ? await api('profiles/' + PE.id, { method: 'PUT', body }) : await api('profiles', { method: 'POST', body });
       b.disabled = false;
