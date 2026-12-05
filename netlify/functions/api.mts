@@ -145,7 +145,6 @@ type Activity = { k: "comment" | "review" | "recipe" | "cooked" | "post"; s: str
 /* ---------------------------------------------------------------- cook posts: "here's how mine turned out" */
 type PostComment = { id: string; by: string; t: string; d: string };
 type Post = { id: string; s: string; by: string; d: string; r: number; t: string; img?: string; likes: Record<string, 1>; c: PostComment[] };
-const IMGKEY = /^[A-Za-z0-9_-]{6,40}$/;
 const readPosts = async () => ((await store().get("posts", { type: "json" })) as Post[] | null) || [];
 const savePosts = (v: Post[]) => store().setJSON("posts", v.slice(0, 500));
 async function pushActivity(a: Activity) {
