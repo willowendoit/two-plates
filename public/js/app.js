@@ -477,11 +477,31 @@ function timeSec(m, a, half, b, u, extra, w, wu) {
   return Math.round(NUMW[lw] * unitSec(wu));
 }
 function timerise(html, slug, title, step) {
+  let n = 0;
   return html.replace(TIME_RE, (...g) => {
     const m = g[0], sec = timeSec(...g.slice(0, 8));
     if (!sec || sec < 15 || sec > 24 * 3600) return m;
-    return `<button type="button" class="tbtn" data-act="timer" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${fmtT(sec)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>${m}</button>`;
+    const key = `${slug}|${step}|${n++}`;
+    return `<button type="button" class="tbtn" data-act="timer" data-key="${esc(key)}" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${fmtT(sec)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span class="tt">${m}</span></button>`;
   });
+}
+/* the time in the method that's counting down turns red, fills as it goes and shows what's left */
+function paintTimerButtons() {
+  document.querySelectorAll('.tbtn.on').forEach(b => {
+    if (TIMERS.some(t => t.key === b.dataset.key)) return;
+    b.classList.remove('on', 'ring', 'paused'); b.style.removeProperty('--p');
+    b.querySelector('.tt').textContent = b.dataset.txt; b.setAttribute('aria-label', 'Start a timer');
+  });
+  for (const t of TIMERS) {
+    if (!t.key) continue;
+    const b = document.querySelector(`.tbtn[data-key="${CSS.escape(t.key)}"]`); if (!b) continue;
+    const left = tLeft(t), paused = !t.end && !t.done;
+    b.classList.add('on'); b.classList.toggle('ring', t.done); b.classList.toggle('paused', paused);
+    b.style.setProperty('--p', (t.done ? 100 : Math.min(100, 100 * (1 - left / t.dur))) + '%');
+    const txt = t.done ? 'Done' : fmtT(left) + (paused ? ' paused' : '');
+    const tt = b.querySelector('.tt'); if (tt.textContent !== txt) tt.textContent = txt;
+    b.setAttribute('aria-label', t.done ? 'Timer done, tap to stop' : paused ? 'Timer paused, tap to resume' : 'Timer running, tap to pause');
+  }
 }
 const hideTimers = () => { const d = document.getElementById('timers'); if (d) d.hidden = true; document.documentElement.style.setProperty('--dock', '0px'); };
 let TIMERS = [];
@@ -555,7 +575,7 @@ async function holdScreenForTimers(on) {
 function startTimer(d) {
   unlockAudio();
   const sec = +d.sec;
-  const t = { id: Date.now().toString(36), s: d.slug, title: d.title, step: +d.step, txt: d.txt, dur: sec, end: Date.now() + sec * 1000, left: sec, done: false };
+  const t = { id: Date.now().toString(36), key: d.key, s: d.slug, title: d.title, step: +d.step, txt: d.txt, dur: sec, end: Date.now() + sec * 1000, left: sec, done: false };
   TIMERS.push(t); saveTimers(); drawTimers();
   toast(`Timer started · ${fmtT(sec)}`);
 }
@@ -587,6 +607,7 @@ function drawTimers() {
     </div>`;
   }).join('');
   document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 34 + 'px');
+  paintTimerButtons();
   const running = TIMERS.some(t => t.end && !t.done);
   holdScreenForTimers(running);
   if (TIMERS.length && !timerTick) timerTick = setInterval(tickTimers, 250);
@@ -599,7 +620,7 @@ function tickTimers() {
     const el = document.querySelector(`.timer[data-id="${t.id}"]`);
     if (el && !t.done) { el.querySelector('[data-left]').textContent = fmtT(tLeft(t)); el.style.setProperty('--p', Math.min(100, 100 * (1 - tLeft(t) / t.dur)) + '%'); }
   }
-  if (redraw) { saveTimers(); drawTimers(); }
+  if (redraw) { saveTimers(); drawTimers(); } else paintTimerButtons();
   if (TIMERS.some(t => t.done)) startRinging();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && TIMERS.length) { tickTimers(); drawTimers(); } });
@@ -976,6 +997,7 @@ function render() {
   else html = (views[h] || vHome)();
   if (!h.startsWith('r-')) document.title = { home: 'Tom', explore: 'Explore · Tom', plan: 'Plan · Tom', shop: 'Shopping list · Tom', me: me().name + ' · Tom', feed: 'Kitchen feed · Tom', people: 'Profiles · Tom', picks: 'Quick picks · Tom', add: 'Add a recipe · Tom' }[top] || 'Tom';
   mainEl.innerHTML = html;
+  paintTimerButtons();
   updateBadge();
   updateFeedDot();
 }
@@ -1040,7 +1062,12 @@ document.addEventListener('click', async e => {
     case 'got': RS.got[b.dataset.k] = !RS.got[b.dataset.k]; b.classList.toggle('got', !!RS.got[b.dataset.k]); b.setAttribute('aria-checked', String(!!RS.got[b.dataset.k])); return;
     case 'step': RS.done[b.dataset.k] = !RS.done[b.dataset.k]; b.classList.toggle('done', !!RS.done[b.dataset.k]); b.setAttribute('aria-pressed', String(!!RS.done[b.dataset.k])); return;
     case 'wake': wakeWanted = !wakeLock; setWake(wakeWanted); return;
-    case 'timer': stop(); startTimer(b.dataset); return;
+    case 'timer': {
+      stop();
+      const t = TIMERS.find(x => x.key && x.key === b.dataset.key);
+      if (!t) { startTimer(b.dataset); return; }
+      timerAct(t.done ? 'stop' : t.end ? 'pause' : 'resume', t.id); return;
+    }
     case 'tim': stop(); timerAct(b.dataset.do, b.dataset.id); return;
     case 'addlist': { if (onList(s) && onList(s) === RS.sv) { SHOP.recipes = SHOP.recipes.filter(x => x.s !== s); saveHome('shop'); toast('Taken off the shopping list'); } else { const had = onList(s); addToShop(s, RS.sv); toast(had ? 'List updated to ' + RS.sv + ' servings' : 'Added to the shopping list'); } rerender(); return; }
     case 'cooked': { CK = { s, r: my().ratings[s] || 0, t: '', img: null }; openSheet(cookSheetHtml(), 'How did it turn out'); return; }
