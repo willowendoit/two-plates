@@ -467,7 +467,7 @@ function drawTimers() {
       <button type="button" data-act="tim" data-do="stop" data-id="${t.id}" aria-label="${t.done ? 'Stop the alarm' : 'Cancel timer'}">${t.done ? 'Stop' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</button>
     </div>`;
   }).join('');
-  document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 10 + 'px');
+  document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 34 + 'px');
   const running = TIMERS.some(t => t.end && !t.done);
   holdScreenForTimers(running);
   if (TIMERS.length && !timerTick) timerTick = setInterval(tickTimers, 250);
