@@ -74,10 +74,10 @@ main{padding:0 16px calc(var(--tab) + var(--safe-b) + var(--dock,0px) + 28px);ma
 .tabs a[aria-current="page"]{color:var(--ink)}
 .tabs a[aria-current="page"] svg{stroke:var(--red)}
 .tabs a.add{overflow:visible}
-.tabs a.add span.plus{position:relative;width:62px;height:62px;display:grid;place-items:center;transform:translateY(-20px) rotate(-4deg);filter:drop-shadow(0 7px 12px rgba(232,64,42,.35));transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
+.tabs a.add span.plus{position:relative;width:62px;height:62px;display:grid;place-items:center;transform:translateY(-20px);filter:drop-shadow(0 7px 12px rgba(232,64,42,.35));transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
 .tabs a.add span.plus svg{stroke:none !important;display:block}
-.tabs a.add:active span.plus{transform:translateY(-20px) scale(.9) rotate(-12deg)}
-.tabs a.add[aria-current="page"] span.plus{transform:translateY(-20px) rotate(-14deg)}
+.tabs a.add:active span.plus{transform:translateY(-20px) scale(.9)}
+.tabs a.add[aria-current="page"] span.plus{transform:translateY(-20px) scale(1.04)}
 .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px;font-variant-numeric:tabular-nums}
 @media (min-width:900px){
   .tabs{top:0;bottom:auto;left:auto;right:auto;position:fixed;width:auto}

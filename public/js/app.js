@@ -257,7 +257,7 @@ function shell() {
       <button type="button" class="avbtn" data-act="menu" aria-label="Your profile and settings">${face(me())}</button>
     </header>
     <main id="main" tabindex="-1"></main>
-    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus" aria-label="Add a recipe"><svg viewBox="0 0 64 64" width="62" height="62" aria-hidden="true"><path fill="#E8402A" d="M33.5 5.6c9.7.5 17.6 5.3 21.8 12.7 4.2 7.6 4.7 17.6.4 25.5-4.5 8.2-12.8 13.8-22.5 14.3-9.8.4-19.2-4.4-23.7-12.5C5.2 37.9 4.9 27.4 9.5 19.3 14.1 11.1 23.5 5.1 33.5 5.6z"/><path fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" d="M32.6 19.8c.3 3.1-.4 6.3-.2 9.5.2 3.9.5 7.9-.3 11.9M20.6 32.9c2.9-.6 6-.3 9-.6 4.2-.4 8.4.1 12.6-.5"/></svg></span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
+    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus" aria-label="Add a recipe"><svg viewBox="0 0 64 64" width="62" height="62" aria-hidden="true"><path fill="#E8402A" d="M3.6 36.9C3.3 35.7 3.0 34.7 2.8 33.4C2.6 32.0 2.5 30.4 2.5 29.1C2.5 27.7 2.7 26.6 3.1 25.3C3.4 24.0 4.1 22.5 4.8 21.3C5.4 20.1 6.0 19.1 6.8 18.0C7.6 16.9 8.6 15.6 9.5 14.6C10.5 13.6 11.3 12.8 12.4 12.0C13.5 11.1 14.9 10.2 16.1 9.5C17.3 8.8 18.3 8.4 19.6 7.9C20.9 7.5 22.5 7.1 23.9 6.9C25.2 6.7 26.3 6.6 27.7 6.6C29.0 6.5 30.6 6.5 32.0 6.5C33.3 6.5 34.4 6.5 35.7 6.5C37.1 6.6 38.7 6.7 40.1 6.9C41.4 7.1 42.5 7.3 43.9 7.8C45.2 8.2 46.7 8.9 47.9 9.6C49.1 10.3 50.1 10.9 51.2 11.8C52.2 12.6 53.5 13.8 54.4 14.8C55.4 15.8 56.1 16.7 56.9 17.8C57.7 18.9 58.6 20.3 59.3 21.6C59.9 22.8 60.4 23.8 60.8 25.1C61.1 26.4 61.4 28.1 61.5 29.4C61.6 30.8 61.5 31.9 61.4 33.3C61.2 34.6 60.9 36.1 60.6 37.4C60.3 38.7 60.0 39.7 59.5 40.8C59.0 42.0 58.3 43.3 57.7 44.4C57.1 45.4 56.6 46.3 55.9 47.2C55.2 48.1 54.2 49.2 53.4 50.0C52.6 50.8 51.9 51.3 51.0 52.0C50.1 52.6 49.0 53.3 48.1 53.8C47.1 54.3 46.4 54.7 45.4 55.0C44.5 55.4 43.3 55.8 42.4 56.1C41.5 56.4 40.7 56.6 39.8 56.7C38.9 56.9 37.8 57.1 36.9 57.2C36.0 57.3 35.3 57.4 34.4 57.5C33.5 57.5 32.4 57.5 31.5 57.5C30.6 57.5 29.9 57.4 29.0 57.3C28.2 57.2 27.1 57.1 26.2 56.9C25.3 56.7 24.6 56.5 23.8 56.3C22.9 56.0 21.8 55.7 21.0 55.4C20.1 55.0 19.4 54.8 18.5 54.3C17.6 53.9 16.6 53.3 15.8 52.8C14.9 52.3 14.3 51.8 13.4 51.2C12.6 50.5 11.6 49.7 10.9 48.9C10.1 48.2 9.4 47.6 8.7 46.7C8.0 45.8 7.2 44.7 6.6 43.7C5.9 42.7 5.5 41.8 5.0 40.7C4.5 39.6 4.0 38.1 3.6 36.9Z"/><path fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" d="M32.2 22.1v19M22.7 31.6h19"/></svg></span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
 }
 function updateBadge() {
   const list = buildList(SHOP, BY).filter(it => !it.staple);
@@ -489,35 +489,63 @@ try { TIMERS = JSON.parse(localStorage.getItem('tom-timers') || '[]'); } catch (
 const saveTimers = () => { try { localStorage.setItem('tom-timers', JSON.stringify(TIMERS)); } catch (e) { } };
 const tLeft = t => t.end ? Math.max(0, Math.round((t.end - Date.now()) / 1000)) : t.left;
 const fmtT = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
-let audio = null, ringing = null, timerTick = null, timerLock = null;
+let audio = null, ringing = null, timerTick = null, timerLock = null, bell = null;
+/* The alarm is a short chime rendered into a WAV and played through an <audio> element: on iPhone that plays
+   even with the ring/silent switch on, unlike Web Audio. iOS only lets it play later if it was started once
+   from a tap, so the first tap (and every timer start) primes it silently. */
+function chimeWav() {
+  const rate = 22050, len = Math.round(rate * 1.5), data = new Int16Array(len);
+  [[0, 988], [.2, 988], [.4, 1319]].forEach(([t0, f]) => {
+    const st = Math.round(t0 * rate), n = Math.round(.32 * rate);
+    for (let i = 0; i < n && st + i < len; i++) {
+      const t = i / rate, env = Math.min(1, t / .01) * Math.exp(-t * 9);
+      data[st + i] += Math.round(13000 * env * (Math.sin(2 * Math.PI * f * t) + .25 * Math.sin(4 * Math.PI * f * t)));
+    }
+  });
+  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, len * 2, true);
+  new Int16Array(buf, 44).set(data);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
 function unlockAudio() {
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // ring even with the iPhone on silent
+    if (!bell) { bell = new Audio(chimeWav()); bell.loop = true; bell.preload = 'auto'; bell.setAttribute('playsinline', ''); }
+    if (!ringing) { bell.muted = true; const pr = bell.play(); if (pr) pr.then(() => { if (!ringing) { bell.pause(); bell.currentTime = 0; } bell.muted = false; }).catch(() => { bell.muted = false; }); }
+  } catch (e) { }
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
-    const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(0);
+    if (audio.state !== 'running') audio.resume();
   } catch (e) { }
 }
-function chime() {
+document.addEventListener('pointerdown', function first() { unlockAudio(); document.removeEventListener('pointerdown', first, true); }, true);
+function chime() { // Web Audio back-up, used only if the <audio> element won't play
   if (!audio) return;
   try {
-    if (audio.state === 'suspended') audio.resume();
+    if (audio.state !== 'running') audio.resume();
     const t0 = audio.currentTime;
-    [0, .18, .36].forEach((d, k) => {
+    [0, .2, .4].forEach((d, k) => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'sine'; o.frequency.value = k === 2 ? 1320 : 990;
-      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(.35, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + d + .16);
-      o.connect(g); g.connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + .18);
+      o.type = 'sine'; o.frequency.value = k === 2 ? 1319 : 988;
+      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(.4, t0 + d + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + d + .3);
+      o.connect(g); g.connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + .32);
     });
   } catch (e) { }
 }
 function startRinging() {
   if (ringing) return;
-  let n = 0;
-  const ring = () => { chime(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); if (++n > 90) stopRinging(); };
-  ring(); ringing = setInterval(ring, 1400);
+  let n = 0, bellOk = false;
+  if (bell) { bell.muted = false; bell.currentTime = 0; const pr = bell.play(); if (pr) pr.then(() => { bellOk = true; }).catch(() => { }); }
+  ringing = setInterval(() => {
+    if (!bellOk) chime();
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (++n > 80) stopRinging();
+  }, 1500);
+  setTimeout(() => { if (ringing && !bellOk) chime(); }, 300);
 }
-function stopRinging() { clearInterval(ringing); ringing = null; if (navigator.vibrate) navigator.vibrate(0); }
+function stopRinging() { clearInterval(ringing); ringing = null; if (bell) { bell.pause(); bell.currentTime = 0; } if (navigator.vibrate) navigator.vibrate(0); }
 async function holdScreenForTimers(on) {
   try {
     if (on && !timerLock && 'wakeLock' in navigator && document.visibilityState === 'visible') { timerLock = await navigator.wakeLock.request('screen'); timerLock.addEventListener('release', () => { timerLock = null; }); }
