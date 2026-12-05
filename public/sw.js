@@ -4,7 +4,7 @@
    - Profiles, ratings, the plan and the shopping list try the network first and fall back to the last copy.
    - Photos are cached as you browse, capped so they don't grow forever.
    Bump VERSION whenever the app's files change so phones pick up the new version. */
-const VERSION = 'tom-2026-12-04i';
+const VERSION = 'tom-2026-12-05a';
 const SHELL = `${VERSION}-shell`;
 const DATA = 'tom-data';
 const IMG = 'tom-img';

@@ -277,7 +277,8 @@ const pageText = (html: string) =>
   html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<nav[\s\S]*?<\/nav>|<footer[\s\S]*?<\/footer>/gi, " ")
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-async function importRecipe(input: { url?: string; text?: string }) {
+type Pic = { type: string; data: string };
+async function importRecipe(input: { url?: string; text?: string; images?: Pic[] }) {
   const ai = aiClient();
   if (!ai) return { error: "Recipe import isn't switched on yet. Try again after the next deploy." };
   let source = "";
@@ -300,31 +301,34 @@ async function importRecipe(input: { url?: string; text?: string }) {
     } catch {
       return { error: "That page took too long to open. Try pasting the recipe text instead." };
     } finally { clearTimeout(to); }
+  } else if (input.images?.length) {
+    source = "(the photos above)";
   } else {
     source = (input.text || "").slice(0, 25000);
   }
-  if (source.length < 40) return { error: "There isn't enough there to make a recipe from." };
+  if (!input.images?.length && source.length < 40) return { error: "There isn't enough there to make a recipe from." };
+  const pics = (input.images || []).map((p) => ({ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }));
 
   const msg = await ai.messages.create({
     model: AI_MODEL,
     max_tokens: 3000,
     messages: [{
       role: "user",
-      content: `Turn this into a recipe for a personal recipe app. Use British English and metric units.
+      content: [...pics, { type: "text", text: `${pics.length ? "These are photos of a recipe, from a cookbook, a magazine, a card or someone's handwriting. Read them carefully (pages may continue from one photo to the next) and t" : "T"}urn this into a recipe for a personal recipe app. Use British English and metric units.
 - "t": the dish name.
 - "sv": servings (whole number; guess 2 if not given).
 - "m": total time in minutes (whole number; 0 if unknown).
 - "p": main protein, one of ${GROUPS.join(", ")}.
 - "ml": meals it suits, from ${MEALS.join(", ")}.
 - "i": ingredients as [quantity, item] pairs, e.g. ["400g","chicken thighs"], ["2 tbsp","olive oil"], ["","salt"]. Add a third value 1 for garnishes or things to serve with it.
-- "k": the method as short, clear steps written in your own words (don't copy the source wording).
+- "k": the method as short, clear steps written in your own words (don't copy the source wording). Keep every cooking time, temperature and heat level the source gives, and write times with digits and a unit, e.g. "Fry for 8-10 min", "Roast for 1 hr 15 min", "Simmer for 30 min". Never turn a specific time into something vague like "a few minutes". If the source only says to follow the packet, say so.
 - "n": ${NUTRITION_RULES} If the source gives nutrition per serving, use it.
 - "about": one sentence describing the dish.
 If this isn't a recipe at all, reply {"error":"not a recipe"}.
 Reply with JSON only.
 
 Source:
-${source}`,
+${source}` }],
     }],
   });
   const text = msg.content.map((c: any) => (c.type === "text" ? c.text : "")).join("");
@@ -486,10 +490,12 @@ export default async (req: Request) => {
     const body = await req.json().catch(() => null);
     const u = typeof body?.url === "string" ? body.url.trim() : "";
     const text = typeof body?.text === "string" ? body.text : "";
+    const images: Pic[] = Array.isArray(body?.images) ? body.images.slice(0, 4).filter((p: any) => p && /^image\/(jpeg|png|webp)$/.test(p.type) && typeof p.data === "string" && p.data.length < 2_800_000 && /^[A-Za-z0-9+/=]+$/.test(p.data.slice(0, 200))) : [];
+    if (Array.isArray(body?.images) && !images.length) return err("Those photos couldn't be read. Try JPEG or PNG.");
     if (u && !/^https?:\/\/[^\s/]+\.[^\s]+$/.test(u)) return err("That doesn't look like a web address.");
     if (u && /^https?:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/i.test(u)) return err("That doesn't look like a web address.");
     try {
-      const out = await importRecipe(u ? { url: u } : { text });
+      const out = await importRecipe(u ? { url: u } : images.length ? { images } : { text });
       if ("error" in out) return err(out.error as string, 422);
       const c = cleanRecipe(out.recipe);
       if (typeof c === "string") return err("I couldn't find a recipe in that.", 422);

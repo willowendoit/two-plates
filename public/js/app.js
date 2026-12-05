@@ -255,7 +255,7 @@ function shell() {
       <button type="button" class="avbtn" data-act="menu" aria-label="Your profile and settings">${face(me())}</button>
     </header>
     <main id="main" tabindex="-1"></main>
-    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus">${ic}</span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
+    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus" aria-label="Add a recipe"><img src="${art('tomato')}" alt=""><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
 }
 function updateBadge() {
   const list = buildList(SHOP, BY).filter(it => !it.staple);
@@ -370,13 +370,26 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
    Times in a method step ("8–10 min", "1 hr 15 min", "30 seconds") become buttons. A tap starts a timer that
    sits above the nav bar on every page, keeps the screen awake while it runs and rings when it's done.
    Ranges count down to the lower number so you can check early, with +1 min to keep going. */
-const TIME_RE = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|hr|h|minutes?|mins?|min|seconds?|secs?|sec)\b(?:\s*(?:and\s*)?(\d+)\s*(minutes?|mins?|min)\b)?/gi;
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, forty: 40, 'forty-five': 45, sixty: 60, 'a few': 3, 'a couple of': 2, 'a couple': 2 };
+const TIME_RE = new RegExp(
+  // digits: "8–10 min", "1 hr 15 min", "1½ hours", "30 seconds"
+  String.raw`(\d+(?:\.\d+)?)(½)?(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|hr|h|minutes?|mins?|min|seconds?|secs?|sec)\b(?:\s*(?:and\s*)?(\d+)\s*(?:minutes?|mins?|min)\b)?` +
+  // words: "half an hour", "an hour and a half", "a few minutes", "about a minute", "five minutes"
+  String.raw`|\b(half an hour|an hour and a half|` + Object.keys(NUMW).sort((x, y) => y.length - x.length).join('|') + String.raw`)(?:\s+(hours?|minutes?|mins?|seconds?))?\b`, 'gi');
 const unitSec = u => /^h/i.test(u) ? 3600 : /^m/i.test(u) ? 60 : 1;
+function timeSec(m, a, half, b, u, extra, w, wu) {
+  if (a) return Math.round((+a + (half ? .5 : 0)) * unitSec(u) + (extra ? +extra * 60 : 0));
+  const lw = (w || '').toLowerCase();
+  if (lw === 'half an hour') return 1800;
+  if (lw === 'an hour and a half') return 5400;
+  if (!wu) return 0; // a bare word like "a" or "two" with no unit isn't a time
+  return Math.round(NUMW[lw] * unitSec(wu));
+}
 function timerise(html, slug, title, step) {
-  return html.replace(TIME_RE, (m, a, b, u, extra) => {
-    const sec = Math.round(+a * unitSec(u) + (extra ? +extra * 60 : 0));
-    if (!sec || sec > 24 * 3600) return m;
-    return `<button type="button" class="tbtn" data-act="timer" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${esc(m)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>${m}</button>`;
+  return html.replace(TIME_RE, (...g) => {
+    const m = g[0], sec = timeSec(...g.slice(0, 8));
+    if (!sec || sec < 15 || sec > 24 * 3600) return m;
+    return `<button type="button" class="tbtn" data-act="timer" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${fmtT(sec)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>${m}</button>`;
   });
 }
 const hideTimers = () => { const d = document.getElementById('timers'); if (d) d.hidden = true; document.documentElement.style.setProperty('--dock', '0px'); };
@@ -454,7 +467,7 @@ function drawTimers() {
       <button type="button" data-act="tim" data-do="stop" data-id="${t.id}" aria-label="${t.done ? 'Stop the alarm' : 'Cancel timer'}">${t.done ? 'Stop' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</button>
     </div>`;
   }).join('');
-  document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 10 + 'px');
+  document.documentElement.style.setProperty('--dock', dock.hidden ? '0px' : dock.offsetHeight + 34 + 'px');
   const running = TIMERS.some(t => t.end && !t.done);
   holdScreenForTimers(running);
   if (TIMERS.length && !timerTick) timerTick = setInterval(tickTimers, 250);
@@ -662,6 +675,7 @@ function addToShop(s, sv) { const r = BY[s]; if (!r) return; const e = SHOP.reci
 
 /* ================================================================ add and edit recipes */
 let FORM = null, WAY = 'write', IMPORTING = false, ESTIMATING = false, FORM_NOTE = '';
+let SNAPS = []; // photos of a recipe waiting to be read: { blob, url }
 function blankForm() { return { t: '', about: '', sv: 2, m: '', p: 'chicken', ml: ['Dinner'], itext: '', ktext: '', n: [0, 0, 0, 0, 0, 0, 0], est: 0, img: '', src: '', s: null }; }
 function formFrom(r) { return { t: r.t, about: r.about || '', sv: r.sv, m: r.m || '', p: r.p, ml: r.ml || [], itext: r.i.map(x => (x[0] ? x[0] + ' ' : '') + x[1] + (x[2] ? ' (to serve)' : '')).join('\n'), ktext: (r.k || []).join('\n\n'), n: r.n.slice(), est: r.est ? 1 : 0, img: r.img || '', src: r.src || '', s: r.s }; }
 function vAdd(editS) {
@@ -672,10 +686,16 @@ function vAdd(editS) {
   return `<h1 class="page-h display">${editS ? 'Edit recipe' : 'Add a recipe'}</h1>
     ${!editS ? `<p class="note" style="margin:0 0 14px">Something you’ve found or made up. Everyone will be able to see it, rate it and add it to their plan.</p>
     <div class="ways" role="group" aria-label="How do you want to add it">
+      <button type="button" class="way" data-act="way" data-v="photo" aria-pressed="${WAY === 'photo'}">${I.camera.replace(/30/g, '24')}Photo</button>
       <button type="button" class="way" data-act="way" data-v="link" aria-pressed="${WAY === 'link'}">${I.link}Paste a link</button>
       <button type="button" class="way" data-act="way" data-v="paste" aria-pressed="${WAY === 'paste'}">${I.text}Paste text</button>
       <button type="button" class="way" data-act="way" data-v="write" aria-pressed="${WAY === 'write'}">${I.pen}Write it</button>
     </div>
+    ${WAY === 'photo' ? `<div class="sec" style="margin-top:16px">
+      <div class="snaps">${SNAPS.map((p, k) => `<div class="snap"><img src="${p.url}" alt="Recipe photo ${k + 1}"><button type="button" data-act="snapdel" data-k="${k}" aria-label="Remove photo ${k + 1}">×</button></div>`).join('')}
+        ${SNAPS.length < 4 ? `<label class="snap add">${I.camera}<span>${SNAPS.length ? 'Add another page' : 'Take or choose a photo'}</span><input type="file" id="snapin" accept="image/*" multiple></label>` : ''}</div>
+      <button type="button" class="btn red block" data-act="import" ${IMPORTING || !SNAPS.length ? 'disabled' : ''}>${IMPORTING ? '<span class="spin"></span> Reading the recipe…' : 'Read the recipe'}</button>
+      <p class="note">Snap a cookbook page, a magazine or a handwritten card. If it runs over two pages, add both. Tom writes it up in its own words and estimates the nutrition, so check it over before you save.</p></div>` : ''}
     ${WAY === 'link' ? `<div class="sec" style="margin-top:16px"><label class="field"><span>Recipe web address</span><input id="impurl" type="url" inputmode="url" placeholder="https://…" value="${esc(F.src)}"></label><button type="button" class="btn red block" data-act="import" ${IMPORTING ? 'disabled' : ''}>${IMPORTING ? '<span class="spin"></span> Reading the recipe…' : 'Bring it in'}</button><p class="note">Tom reads the page, writes the method in its own words and estimates the nutrition. Check it over before you save.</p></div>` : ''}
     ${WAY === 'paste' ? `<div class="sec" style="margin-top:16px"><label class="field"><span>Paste the recipe</span><textarea id="imptext" rows="8" placeholder="Paste the ingredients and method from anywhere: a message, a notes app, a cookbook photo’s text…"></textarea></label><button type="button" class="btn red block" data-act="import" ${IMPORTING ? 'disabled' : ''}>${IMPORTING ? '<span class="spin"></span> Reading it…' : 'Tidy it up'}</button></div>` : ''}` : ''}
     ${WAY === 'write' || editS ? `<form id="recipeform" class="sec" style="gap:16px" autocomplete="off">
@@ -933,16 +953,24 @@ document.addEventListener('click', async e => {
     case 'shopclear': { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to clear it all'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Start a new list'; } }, 3000); return; } SHOP = { recipes: [], have: {}, extra: [] }; saveHome('shop'); rerender(); toast('New list started'); return; }
     case 'shopshare': { const txt = shopText(); if (navigator.share) navigator.share({ title: 'Shopping list', text: txt }).catch(() => { }); else navigator.clipboard?.writeText(txt).then(() => toast('List copied')); return; }
     case 'way': readForm(); WAY = b.dataset.v; rerender(); return;
+    case 'snapdel': { const [p] = SNAPS.splice(+b.dataset.k, 1); if (p) URL.revokeObjectURL(p.url); rerender(); return; }
     case 'meal': { readForm(); const v = b.dataset.v; FORM.ml = FORM.ml.includes(v) ? FORM.ml.filter(x => x !== v) : [...FORM.ml, v]; b.setAttribute('aria-pressed', String(FORM.ml.includes(v))); return; }
     case 'import': {
       const url = document.getElementById('impurl')?.value.trim(), text = document.getElementById('imptext')?.value.trim();
-      if (!url && !text) { toast(WAY === 'link' ? 'Paste a web address first.' : 'Paste the recipe first.'); return; }
+      if (WAY === 'photo' && !SNAPS.length) { toast('Add a photo of the recipe first.'); return; }
+      if (WAY !== 'photo' && !url && !text) { toast(WAY === 'link' ? 'Paste a web address first.' : 'Paste the recipe first.'); return; }
       IMPORTING = true; rerender();
-      const r = await api('import', { method: 'POST', body: url ? { url } : { text } });
+      let body;
+      if (WAY === 'photo') {
+        const b64 = blob => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+        body = { images: await Promise.all(SNAPS.map(async p => ({ type: 'image/jpeg', data: await b64(p.blob) }))) };
+      } else body = url ? { url } : { text };
+      const r = await api('import', { method: 'POST', body });
       IMPORTING = false;
       if (!r.ok) { toast(r.j.error || 'Couldn’t read that one.'); rerender(); return; }
       const x = r.j.recipe;
       FORM = { ...blankForm(), t: x.t, about: x.about || '', sv: x.sv, m: x.m || '', p: x.p, ml: x.ml || [], itext: x.i.map(i => (i[0] ? i[0] + ' ' : '') + i[1] + (i[2] ? ' (to serve)' : '')).join('\n'), ktext: x.k.join('\n\n'), n: x.n, est: 1, img: x.img || '', src: x.src || url || '' };
+      if (WAY === 'photo') { SNAPS.forEach(p => URL.revokeObjectURL(p.url)); SNAPS = []; }
       FORM_NOTE = 'Brought in and tidied up. Have a look over it, then add it to Tom.'; WAY = 'write'; rerender(); window.scrollTo(0, 0); return;
     }
     case 'estimate': {
@@ -992,6 +1020,13 @@ document.addEventListener('input', e => {
 let qT;
 document.addEventListener('change', async e => {
   if (e.target.id === 'xsort') { X.sort = e.target.value; rerender(); }
+  if (e.target.id === 'snapin' && e.target.files.length) {
+    for (const f of [...e.target.files].slice(0, 4 - SNAPS.length)) {
+      const blob = await shrinkImage(f, 1600);
+      if (blob) SNAPS.push({ blob, url: URL.createObjectURL(blob) });
+    }
+    rerender();
+  }
   if (e.target.id === 'rphoto' && e.target.files[0]) {
     readForm(); toast('Uploading your photo…');
     const blob = await shrinkImage(e.target.files[0]);
