@@ -476,13 +476,47 @@ function timeSec(m, a, half, b, u, extra, w, wu) {
   if (!wu) return 0; // a bare word like "a" or "two" with no unit isn't a time
   return Math.round(NUMW[lw] * unitSec(wu));
 }
+/* a short name for what's being timed, from the words around the time: "Char broccoli", "Rest chicken" */
+const T_ART = /\b(the|a|an|your|some|all|of|half|little|it|them|this|that|these|those|everything)\b/gi;
+const T_VERBS = 'fry|char|roast|bake|boil|simmer|blanch|steam|grill|toast|cook|rest|leave|stir|sear|poach|brown|reduce|chill|marinate|soak|whisk|knead|prove|rise|set|cool|microwave|heat|warm|melt|saute|sauté|braise|stew|stand|wilt|cover|flip|turn|caramelise|crisp|griddle|bubble|blitz|infuse|freeze|defrost|rinse|drain';
+const T_PREP = /\s(in|into|on|onto|at|with|over|under|until|till|to|from|for|about|around|by|through|before|after|while|or|and|so|if|as|without)\b.*$/i;
+const T_LEAD = /^\s*(and then|and|then|meanwhile|now|once|after that|next|finally|also|or)\s+/i;
+const T_TAIL = /\s*\b(for|about|around|roughly|approximately|another|a further|further|over|in|after|at least|up to|a|an|the|or|until)\s*$/i;
+const tclean = x => x.replace(/\([^)]*\)/g, ' ').replace(/[^\p{L}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim();
+function stepObject(step, at) {
+  // the thing being cooked: the nearest earlier "verb + thing" in the step, e.g. "Add the chicken"
+  const parts = step.slice(0, at).replace(/\([^)]*\)/g, ' ').split(new RegExp(`[.;:!?(),]|\\bthen\\b|\\sand\\s(?=(?:${T_VERBS}|add|put|place|tip|sit|lay|pour|mix|toss|season|rub|slice|chop)\\b)`, 'i')).reverse();
+  for (const p of parts) {
+    const words = tclean(p).replace(T_LEAD, '').replace(T_ART, ' ').replace(/\s+/g, ' ').trim().split(' ');
+    if (words.length < 2 || /^(if|when|while|once|as|until|you)\b/i.test(words[0])) continue;
+    const rest = (' ' + words.slice(1).join(' ')).replace(T_PREP, '').trim().split(' ').filter(Boolean);
+    if (rest.length) return rest[rest.length - 1].toLowerCase();
+  }
+  return '';
+}
+function timerLabel(step, at) {
+  let clause = step.slice(0, at).replace(/\([^)]*\)/g, ' ').split(/[.;:!?(),]|\bthen\b/i).pop();
+  const parts = clause.split(new RegExp(`\\sand\\s(?=(?:${T_VERBS})\\b)`, 'i')); clause = parts[parts.length - 1];
+  clause = tclean(clause).replace(T_LEAD, '');
+  for (let k = 0; k < 4; k++) clause = clause.replace(T_TAIL, '').replace(T_LEAD, '');
+  clause = clause.replace(/^(leave|set aside|allow)\s+(?:\w+\s+)?to\s+(\w+)/i, '$2');
+  let phrase = clause.replace(T_ART, ' ').replace(/\s+/g, ' ').trim();
+  const m = phrase.match(T_PREP); if (m) phrase = phrase.slice(0, m.index).trim();
+  let words = phrase.split(' ').filter(Boolean).slice(0, 4);
+  if (words.length < 2) { const obj = stepObject(step, at); if (obj && obj !== (words[0] || '').toLowerCase()) words = [...(words.length ? words : ['Cook']), obj]; }
+  const s = words.join(' ').toLowerCase();
+  return s ? s[0].toUpperCase() + s.slice(1) : '';
+}
+const unesc = x => x.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 function timerise(html, slug, title, step) {
   let n = 0;
   return html.replace(TIME_RE, (...g) => {
     const m = g[0], sec = timeSec(...g.slice(0, 8));
     if (!sec || sec < 15 || sec > 24 * 3600) return m;
     const key = `${slug}|${step}|${n++}`;
-    return `<button type="button" class="tbtn" data-act="timer" data-key="${esc(key)}" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${fmtT(sec)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span class="tt">${m}</span></button>`;
+    const at = g[g.length - 2], whole = g[g.length - 1];
+    let label = ''; try { label = timerLabel(unesc(whole.slice(0, at)) + ' ', unesc(whole.slice(0, at)).length); } catch (e) { }
+    return `<button type="button" class="tbtn" data-act="timer" data-key="${esc(key)}" data-label="${esc(label)}" data-sec="${sec}" data-slug="${esc(slug)}" data-title="${esc(title)}" data-step="${step}" data-txt="${esc(m)}" aria-label="Start a ${fmtT(sec)} timer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span class="tt">${m}</span></button>`;
   });
 }
 /* the time in the method that's counting down turns red, fills as it goes and shows what's left */
@@ -575,9 +609,9 @@ async function holdScreenForTimers(on) {
 function startTimer(d) {
   unlockAudio();
   const sec = +d.sec;
-  const t = { id: Date.now().toString(36), key: d.key, s: d.slug, title: d.title, step: +d.step, txt: d.txt, dur: sec, end: Date.now() + sec * 1000, left: sec, done: false };
+  const t = { id: Date.now().toString(36), key: d.key, label: d.label || '', s: d.slug, title: d.title, step: +d.step, txt: d.txt, dur: sec, end: Date.now() + sec * 1000, left: sec, done: false };
   TIMERS.push(t); saveTimers(); drawTimers();
-  toast(`Timer started · ${fmtT(sec)}`);
+  toast(`${d.label || 'Timer'} · ${fmtT(sec)}`);
 }
 function timerAct(act, id) {
   const t = TIMERS.find(x => x.id === id); if (!t) return;
@@ -600,7 +634,7 @@ function drawTimers() {
   dock.innerHTML = TIMERS.map(t => {
     const left = tLeft(t), pct = t.dur ? Math.min(100, 100 * (1 - left / t.dur)) : 100, paused = !t.end && !t.done;
     return `<div class="timer${t.done ? ' ring' : ''}${paused ? ' paused' : ''}" data-id="${t.id}" style="--p:${pct}%">
-      <a class="tl" href="#r-${esc(t.s)}"><b class="num" data-left>${t.done ? 'Done' : fmtT(left)}</b><span>${esc(t.title)} · step ${t.step}</span></a>
+      <a class="tl" href="#r-${esc(t.s)}"><b class="num" data-left>${t.done ? 'Done' : fmtT(left)}</b><span><strong>${esc(t.label || 'Step ' + t.step)}</strong> · ${esc(t.title)}</span></a>
       ${t.done ? `<button type="button" data-act="tim" data-do="add" data-id="${t.id}">+1 min</button>`
         : `<button type="button" data-act="tim" data-do="${paused ? 'resume' : 'pause'}" data-id="${t.id}" aria-label="${paused ? 'Resume' : 'Pause'}">${paused ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>'}</button>`}
       <button type="button" data-act="tim" data-do="stop" data-id="${t.id}" aria-label="${t.done ? 'Stop the alarm' : 'Cancel timer'}">${t.done ? 'Stop' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'}</button>
@@ -616,7 +650,7 @@ function drawTimers() {
 function tickTimers() {
   let redraw = false;
   for (const t of TIMERS) {
-    if (t.end && !t.done && tLeft(t) <= 0) { t.done = true; t.end = null; t.left = 0; redraw = true; toast(`${t.title}: step ${t.step} timer is done`); }
+    if (t.end && !t.done && tLeft(t) <= 0) { t.done = true; t.end = null; t.left = 0; redraw = true; toast(t.label ? `${t.label}: time’s up` : `${t.title}: step ${t.step} timer is done`); }
     const el = document.querySelector(`.timer[data-id="${t.id}"]`);
     if (el && !t.done) { el.querySelector('[data-left]').textContent = fmtT(tLeft(t)); el.style.setProperty('--p', Math.min(100, 100 * (1 - tLeft(t) / t.dur)) + '%'); }
   }
