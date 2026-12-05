@@ -73,8 +73,12 @@ main{padding:0 16px calc(var(--tab) + var(--safe-b) + var(--dock,0px) + 28px);ma
 .tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-decoration:none;color:var(--muted);font-size:11px;font-weight:500;position:relative}
 .tabs a[aria-current="page"]{color:var(--ink)}
 .tabs a[aria-current="page"] svg{stroke:var(--red)}
-.tabs a.add span.plus{width:48px;height:48px;border-radius:50%;background:var(--red);display:grid;place-items:center;margin-top:-18px;box-shadow:0 8px 18px rgba(232,64,42,.35)}
-.tabs a.add span.plus svg{stroke:#fff}
+.tabs a.add{overflow:visible}
+.tabs a.add span.plus{position:relative;width:70px;height:70px;display:grid;place-items:center;transform:translateY(-24px);transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
+.tabs a.add span.plus img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(232,64,42,.3))}
+.tabs a.add span.plus svg{position:relative;margin-top:22px;stroke:#fff !important;filter:drop-shadow(0 1px 1px rgba(120,20,10,.35))}
+.tabs a.add:active span.plus{transform:translateY(-24px) scale(.92) rotate(-6deg)}
+.tabs a.add[aria-current="page"] span.plus{transform:translateY(-24px) rotate(-8deg)}
 .badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px;font-variant-numeric:tabular-nums}
 @media (min-width:900px){
   .tabs{top:0;bottom:auto;left:auto;right:auto;position:fixed;width:auto}
@@ -302,7 +306,7 @@ details.staples summary::after{content:" +"}
 details.staples[open] summary::after{content:" –"}
 
 /* ---------------------------------------------------------------- add recipe */
-.ways{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ways{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .way{border:0;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13.5px;font-weight:500;text-align:center}
 .way svg{width:26px;height:26px}
 .way[aria-pressed="true"]{background:var(--ink);color:var(--paper);box-shadow:none}
@@ -386,3 +390,12 @@ html.standalone,html.standalone body{overscroll-behavior:none}
 .freewarn.chk{background:#F7EBC8;color:#6B4A07}
 .freewarn.ok{flex-direction:row;align-items:center;gap:10px;background:#DCE8D2;color:var(--green)}
 .freewarn.ok svg{flex:0 0 auto}
+
+/* Photo import */
+.snaps{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.snap{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:var(--card)}
+.snap img{width:100%;height:100%;object-fit:cover}
+.snap button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(43,34,32,.7);color:#fff;font-size:20px;line-height:1;display:grid;place-items:center}
+.snap.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:12px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
+.snap.add input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.snap.add svg{color:var(--red)}
