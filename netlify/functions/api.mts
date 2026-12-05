@@ -140,7 +140,14 @@ async function readPerson(id: string): Promise<PersonState> {
 }
 
 /* ---------------------------------------------------------------- activity feed */
-type Activity = { k: "comment" | "review" | "recipe" | "cooked"; s: string; by: string; d: string; t?: string };
+type Activity = { k: "comment" | "review" | "recipe" | "cooked" | "post"; s: string; by: string; d: string; t?: string };
+
+/* ---------------------------------------------------------------- cook posts: "here's how mine turned out" */
+type PostComment = { id: string; by: string; t: string; d: string };
+type Post = { id: string; s: string; by: string; d: string; r: number; t: string; img?: string; likes: Record<string, 1>; c: PostComment[] };
+const IMGKEY = /^[A-Za-z0-9_-]{6,40}$/;
+const readPosts = async () => ((await store().get("posts", { type: "json" })) as Post[] | null) || [];
+const savePosts = (v: Post[]) => store().setJSON("posts", v.slice(0, 500));
 async function pushActivity(a: Activity) {
   const v = ((await store().get("activity", { type: "json" })) as Activity[] | null) || [];
   v.unshift(a);
@@ -572,6 +579,62 @@ export default async (req: Request) => {
     if (c.by !== me.id && !isAdmin) return err("You can only delete your own comments.", 403);
     await store().setJSON(`comments/${s}`, list.filter((x) => x.id !== id));
     return json({ ok: true });
+  }
+  /* ---- cook posts ---- */
+  if (path === "posts" && method === "GET") {
+    const s = url.searchParams.get("s");
+    const all = await readPosts();
+    return json({ posts: s ? all.filter((p) => p.s === s) : all.slice(0, 80) });
+  }
+  if (path === "posts" && method === "POST") {
+    const b = await req.json().catch(() => null);
+    const s = b?.s, t = typeof b?.t === "string" ? b.t.trim().slice(0, 1200) : "";
+    const r = Math.max(0, Math.min(5, Math.round(+b?.r || 0)));
+    const img = typeof b?.img === "string" && IMGKEY.test(b.img) ? b.img : undefined;
+    if (!SLUG.test(s)) return err("Not found", 404);
+    if (!img && !t && !r) return err("Add a photo, a rating or a few words first.");
+    const post: Post = { id: rid(8), s, by: me.id, d: now(), r, t, ...(img ? { img } : {}), likes: {}, c: [] };
+    const all = await readPosts();
+    all.unshift(post);
+    await savePosts(all);
+    await pushActivity({ k: "post", s, by: me.id, d: post.d, t: t.slice(0, 200) });
+    return json({ ok: true, post });
+  }
+  {
+    const m = path.match(/^posts\/([A-Za-z0-9_-]{4,20})(?:\/(like|comments)(?:\/([A-Za-z0-9_-]{4,20}))?)?$/);
+    if (m) {
+      const [, id, sub, cid] = m;
+      const all = await readPosts();
+      const post = all.find((p) => p.id === id);
+      if (!post) return err("That post has gone.", 404);
+      if (!sub && method === "DELETE") {
+        if (post.by !== me.id && !isAdmin) return err("You can only delete your own posts.", 403);
+        await savePosts(all.filter((p) => p !== post));
+        return json({ ok: true });
+      }
+      if (sub === "like" && method === "POST") {
+        if (post.likes[me.id]) delete post.likes[me.id]; else post.likes[me.id] = 1;
+        await savePosts(all);
+        return json({ ok: true, likes: post.likes });
+      }
+      if (sub === "comments" && !cid && method === "POST") {
+        const b = await req.json().catch(() => null);
+        const t = typeof b?.t === "string" ? b.t.trim().slice(0, 600) : "";
+        if (!t) return err("Write something first.");
+        const c = { id: rid(6), by: me.id, t, d: now() };
+        post.c = [...(post.c || []), c].slice(-100);
+        await savePosts(all);
+        return json({ ok: true, comment: c });
+      }
+      if (sub === "comments" && cid && method === "DELETE") {
+        const c = (post.c || []).find((x) => x.id === cid);
+        if (!c) return err("Not found", 404);
+        if (c.by !== me.id && post.by !== me.id && !isAdmin) return err("You can only delete your own comments.", 403);
+        post.c = post.c.filter((x) => x !== c);
+        await savePosts(all);
+        return json({ ok: true });
+      }
+    }
   }
   if (path === "activity" && method === "GET") return json({ activity: ((await store().get("activity", { type: "json" })) as Activity[]) || [] });
 

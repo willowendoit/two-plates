@@ -54,6 +54,7 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 /* ---------------------------------------------------------------- state */
 let PROFILES = [], ME = null, STATE = {}, BASE = { recipes: [], photos: {}, base: '' }, USER = [], D = [], BY = {}, VEC = [], PS = [], IDX = {};
 let SHOP = { recipes: [], have: {}, extra: [] }, PLAN = { items: [] }, ACTIVITY = [], COMMENTS = {};
+let POSTS = [], RPOSTS = {}, CK = null, POPEN = {}; // cook posts: the feed, per recipe, the post being written, posts with all comments showing
 const P = id => PROFILES.find(p => p.id === id) || { id, name: 'Someone', colour: '#ECE2CC', avatar: 'tomato' };
 const me = () => P(ME);
 /* free from: what each person can't eat, and what each recipe contains (worked out from ingredient names) */
@@ -252,10 +253,11 @@ function shell() {
       <a class="brand" href="#home" aria-label="Home"><img src="${art('tomato')}" alt=""></a>
       <nav class="deskNav" aria-label="Main">${TABS.map(([id, l]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'addlink' : ''}">${id === 'add' ? '+ Add a recipe' : l}${id === 'shop' ? ' <span class="badge" data-shopcount hidden style="position:static"></span>' : ''}</a>`).join('')}</nav>
       <span class="sp"></span>
+      <a class="feedbtn" href="#feed" aria-label="Kitchen feed"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5v-3.5h-2A2.5 2.5 0 0 1 3 15V7a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M12 13.6s-3-1.7-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.9-3 3.6-3 3.6z"/></svg><i class="dot" data-feeddot hidden></i></a>
       <button type="button" class="avbtn" data-act="menu" aria-label="Your profile and settings">${face(me())}</button>
     </header>
     <main id="main" tabindex="-1"></main>
-    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus" aria-label="Add a recipe"><img src="${art('tomato')}" alt=""><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
+    <nav class="tabs" aria-label="Main">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-route="${id}" class="${id === 'add' ? 'add' : ''}">${id === 'add' ? `<span class="plus" aria-label="Add a recipe"><svg viewBox="0 0 64 64" width="62" height="62" aria-hidden="true"><path fill="#E8402A" d="M33.5 5.6c9.7.5 17.6 5.3 21.8 12.7 4.2 7.6 4.7 17.6.4 25.5-4.5 8.2-12.8 13.8-22.5 14.3-9.8.4-19.2-4.4-23.7-12.5C5.2 37.9 4.9 27.4 9.5 19.3 14.1 11.1 23.5 5.1 33.5 5.6z"/><path fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" d="M32.6 19.8c.3 3.1-.4 6.3-.2 9.5.2 3.9.5 7.9-.3 11.9M20.6 32.9c2.9-.6 6-.3 9-.6 4.2-.4 8.4.1 12.6-.5"/></svg></span>` : ic}${id === 'add' ? '' : l}${id === 'shop' ? '<span class="badge" data-shopcount hidden></span>' : ''}</a>`).join('')}</nav>`;
 }
 function updateBadge() {
   const list = buildList(SHOP, BY).filter(it => !it.staple);
@@ -302,7 +304,8 @@ function vHome() {
       <div class="week">${days.map(d => { const its = PLAN.items.filter(x => x.d === d); return `<a class="wd${d === today ? ' today' : ''}" href="#plan"><span class="label">${new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' })}</span><b>${+d.slice(8)}</b><span class="dots">${its.slice(0, 4).map(x => { const r = BY[x.s]; const u = r && imgUrl(r, 80); return `<i style="${u ? `background-image:url('${u}')` : ''}"></i>`; }).join('')}</span></a>`; }).join('')}</div>
     </section>
     ${friendsLove.length ? `<section class="sec"><div class="sec-h"><h2>Friends are loving</h2></div>${row(friendsLove.map(r => ({ r, why: lovedBy(r.s) })))}</section>` : ''}
-    ${ACTIVITY.length ? `<section class="sec"><div class="sec-h"><h2>What’s cooking</h2></div><div class="panel feed">${ACTIVITY.filter(a => BY[a.s] && PROFILES.some(p => p.id === a.by)).slice(0, 8).map(feedItem).join('')}</div></section>` : ''}
+    ${POSTS.some(p => BY[p.s]) ? `<section class="sec"><div class="sec-h"><h2>From the kitchen</h2><a href="#feed">See the feed</a></div><div class="row">${POSTS.filter(p => BY[p.s] && PROFILES.some(x => x.id === p.by)).slice(0, 8).map(postTile).join('')}</div></section>` : ''}
+    ${ACTIVITY.length && !POSTS.length ? `<section class="sec"><div class="sec-h"><h2>What’s cooking</h2></div><div class="panel feed">${ACTIVITY.filter(a => BY[a.s] && PROFILES.some(p => p.id === a.by)).slice(0, 8).map(feedItem).join('')}</div></section>` : ''}
     ${newOnes.length ? `<section class="sec"><div class="sec-h"><h2>Added by friends</h2><a href="#explore" data-act="filterfriends">See all</a></div>${row(newOnes)}</section>` : ''}
     ${favs.length ? `<section class="sec"><div class="sec-h"><h2>Your favourites</h2><a href="#me">See all</a></div>${row(favs)}</section>` : ''}
     <section class="sec">
@@ -316,8 +319,96 @@ function lovedBy(s) {
 }
 function feedItem(a) {
   const r = BY[a.s], p = P(a.by), nm = a.by === ME ? 'You' : esc(p.name);
-  const verb = { comment: 'commented on', review: 'reviewed', recipe: 'added', cooked: 'cooked' }[a.k] || 'liked';
+  const verb = { comment: 'commented on', review: 'reviewed', recipe: 'added', cooked: 'cooked', post: 'cooked and posted' }[a.k] || 'liked';
   return `<a href="#r-${a.s}">${face(p)}<span class="tx"><b>${nm}</b> ${verb} ${esc(r.t)}${a.t && a.k !== 'recipe' ? `<q>${esc(a.t)}</q>` : ''}<time>${ago(a.d)}</time></span>${imgUrl(r, 120) ? `<img class="th" src="${imgUrl(r, 120)}" alt="" loading="lazy">` : ''}</a>`;
+}
+
+/* ================================================================ cook posts and the feed */
+const pimg = (p, w) => p.img ? `/api/img/${p.img}` : '';
+function postTile(p) {
+  const r = BY[p.s], pr = P(p.by);
+  return `<a class="ptile" href="#feed" data-act="gofeed" data-id="${p.id}">
+    <span class="ph">${p.img ? `<img src="${pimg(p)}" alt="" loading="lazy">` : photo(r, '', 400)}</span>
+    <span class="who">${face(pr, 'sm')}<b>${p.by === ME ? 'You' : esc(pr.name)}</b>${p.r ? `<span class="st">${'★'.repeat(p.r)}</span>` : ''}</span>
+    <span class="t">${esc(r.t)}</span></a>`;
+}
+function postCard(p, opts = {}) {
+  const r = BY[p.s], pr = P(p.by), mine = p.by === ME, liked = !!p.likes?.[ME];
+  const nl = Object.keys(p.likes || {}).length, cs = p.c || [], open = POPEN[p.id], show = open ? cs : cs.slice(-2);
+  const likers = Object.keys(p.likes || {}).filter(id => PROFILES.some(x => x.id === id)).map(id => id === ME ? 'you' : P(id).name);
+  return `<article class="post" id="post-${p.id}">
+    <header>${face(pr)}<div class="hd"><b>${mine ? 'You' : esc(pr.name)}</b> made ${opts.noRecipe ? 'this' : `<a href="#r-${p.s}">${esc(r ? r.t : 'a recipe')}</a>`}<time>${ago(p.d)}</time></div>
+      ${mine || me().admin ? `<button type="button" class="pdel" data-act="pdel" data-id="${p.id}" aria-label="Delete post">${'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'}</button>` : ''}</header>
+    ${p.img ? `<img class="pimg" src="${pimg(p)}" alt="${esc((pr.name || '') + '’s ' + (r ? r.t : 'dinner'))}" loading="lazy">` : ''}
+    <div class="pbody">${p.r ? `<span class="pst" aria-label="${p.r} out of 5">${'★'.repeat(p.r)}<s>${'★'.repeat(5 - p.r)}</s></span>` : ''}${p.t ? `<p>${esc(p.t)}</p>` : ''}</div>
+    <div class="pacts">
+      <button type="button" class="plike" data-act="plike" data-id="${p.id}" aria-pressed="${liked}">${I.heart}<span>${nl || ''}</span></button>
+      <span class="plikers">${likers.length ? 'Liked by ' + esc(listAnd(likers)) : ''}</span>
+      ${!opts.noRecipe && r ? `<a class="pchip" href="#r-${p.s}">${photo(r, '', 120)}<span>Recipe</span></a>` : ''}
+    </div>
+    <div class="pcoms">
+      ${cs.length > 2 && !open ? `<button type="button" class="linkish" data-act="pmore" data-id="${p.id}">View all ${cs.length} comments</button>` : ''}
+      ${show.map(c => `<p class="pc"><b>${c.by === ME ? 'You' : esc(P(c.by).name)}</b> ${esc(c.t)}${c.by === ME || mine ? ` <button type="button" class="linkish" data-act="pcdel" data-id="${p.id}" data-cid="${c.id}" aria-label="Delete comment">Delete</button>` : ''}</p>`).join('')}
+      <form class="pcform" data-id="${p.id}" autocomplete="off"><input name="t" maxlength="600" placeholder="Add a comment…" aria-label="Add a comment"><button type="submit" aria-label="Post comment">${I.arrow}</button></form>
+    </div>
+  </article>`;
+}
+function vFeed() {
+  const list = POSTS.filter(p => BY[p.s] && PROFILES.some(x => x.id === p.by));
+  try { localStorage.setItem('tom-feedseen-' + ME, list[0]?.d || ''); } catch (e) { }
+  updateFeedDot();
+  return `<h1 class="page-h display">Kitchen feed</h1>
+    <p class="note" style="margin:0 0 16px">What everyone’s been cooking. Made something? Open the recipe and tap <b>I cooked it</b> to post yours.</p>
+    ${list.length ? `<div class="posts">${list.map(p => postCard(p)).join('')}</div>` : empty('Nothing posted yet. Cook something from Tom, tap I cooked it, and share how it turned out.', 'chilli')}`;
+}
+function rpostsHtml(s) {
+  const list = (RPOSTS[s] || POSTS.filter(p => p.s === s)).filter(p => PROFILES.some(x => x.id === p.by));
+  if (!list.length) return `<p class="note" style="margin:0">No one’s posted this yet. Cooked it? Show everyone how yours came out.</p>`;
+  return `<div class="posts">${list.slice(0, 12).map(p => postCard(p, { noRecipe: true })).join('')}</div>`;
+}
+async function loadRPosts(s) {
+  const r = await api('posts?s=' + encodeURIComponent(s));
+  if (!r.ok) return;
+  RPOSTS[s] = r.j.posts || [];
+  const el = document.getElementById('rposts'); if (el && RS.s === s) el.innerHTML = rpostsHtml(s);
+}
+function friendsStrip(s) {
+  const fr = PROFILES.filter(p => p.id !== ME);
+  const loved = fr.filter(p => (STATE[p.id]?.ratings?.[s] || 0) >= 4 || STATE[p.id]?.favs?.[s] || STATE[p.id]?.likes?.[s]);
+  const cooked = fr.filter(p => (STATE[p.id]?.cooked || []).some(c => c.s === s) || POSTS.some(x => x.s === s && x.by === p.id));
+  const ppl = [...new Set([...loved, ...cooked])];
+  if (!ppl.length) return '';
+  const bits = [];
+  if (loved.length) bits.push('Loved by ' + esc(listAnd(loved.map(p => p.name))));
+  const ck = cooked.filter(p => !loved.includes(p));
+  if (ck.length) bits.push((loved.length ? 'made by ' : 'Made by ') + esc(listAnd(ck.map(p => p.name))));
+  return `<div class="fstrip"><span class="faces">${ppl.slice(0, 5).map(p => face(p, 'sm')).join('')}</span><span>${bits.join(', ')}</span></div>`;
+}
+function updateFeedDot() {
+  const d = document.querySelector('[data-feeddot]'); if (!d) return;
+  let seen = ''; try { seen = localStorage.getItem('tom-feedseen-' + ME) || ''; } catch (e) { }
+  d.hidden = !POSTS.some(p => p.by !== ME && p.d > seen);
+}
+function cookSheetHtml() {
+  const r = BY[CK.s];
+  return `<h2 class="display" style="margin:0 0 4px;font-size:26px">How did it turn out?</h2>
+    <p class="note" style="margin:0 0 14px">${esc(r.t)}</p>
+    <label class="ckphoto">${CK.img ? `<img src="/api/img/${CK.img}" alt="Your photo">` : CK.up ? '<span class="spin"></span>' : `${I.camera}<span>Add a photo of yours</span>`}<input type="file" id="ckphoto" accept="image/*"></label>
+    <div class="stars" role="radiogroup" aria-label="Your rating" style="margin:14px 0 6px">${[1, 2, 3, 4, 5].map(v => `<button type="button" role="radio" aria-checked="${CK.r === v}" aria-label="${v} star${v > 1 ? 's' : ''}" class="${v <= CK.r ? 'on' : ''}" data-act="ckstar" data-v="${v}">★</button>`).join('')}</div>
+    <label class="sr" for="cktext">Say something</label>
+    <textarea id="cktext" rows="3" maxlength="1200" placeholder="How was it? Any tweaks you made?">${esc(CK.t)}</textarea>
+    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:14px">
+      <button type="button" class="btn" data-act="cklog">Just log it</button>
+      <button type="button" class="btn red" data-act="ckpost" ${CK.up || CK.busy ? 'disabled' : ''}>${CK.busy ? '<span class="spin"></span>' : 'Post to the feed'}</button>
+    </div>`;
+}
+const redrawCook = () => { const sh = document.querySelector('.sheet'); if (sh && CK) { CK.t = document.getElementById('cktext')?.value ?? CK.t; sh.innerHTML = '<div class="grab"></div>' + cookSheetHtml(); } };
+function logCooked(s, r) { my().cooked.push({ s, d: new Date().toISOString() }); if (r) my().ratings[s] = r; save(); }
+function findPost(id) { return POSTS.find(p => p.id === id) || Object.values(RPOSTS).flat().find(p => p.id === id); }
+function eachCopy(id, fn) { [POSTS, ...Object.values(RPOSTS)].forEach(list => list.forEach(p => { if (p.id === id) fn(p); })); }
+function redrawPost(id) {
+  const p = findPost(id); if (!p) return;
+  document.querySelectorAll(`#post-${id}`).forEach(el => { const tmp = document.createElement('div'); tmp.innerHTML = postCard(p, { noRecipe: route().startsWith('r-') }); el.replaceWith(tmp.firstElementChild); });
 }
 
 /* ================================================================ explore */
@@ -496,7 +587,7 @@ function freeWarn(r) {
 function vRecipe(s) {
   const r = BY[s];
   if (!r) return empty('That recipe isn’t here any more.', 'onion', '<a class="btn" href="#home">Back home</a>');
-  if (RS.s !== s) { RS.s = s; RS.sv = onList(s) || cookCount(); RS.done = {}; RS.got = {}; loadComments(s); }
+  if (RS.s !== s) { RS.s = s; RS.sv = onList(s) || cookCount(); RS.done = {}; RS.got = {}; loadComments(s); loadRPosts(s); }
   document.title = r.t + ' · Tom';
   const f = RS.sv / (r.sv || RS.sv);
   const main = r.i.filter(x => !x[2]), serve = r.i.filter(x => x[2]);
@@ -515,6 +606,7 @@ function vRecipe(s) {
     <h1 class="rtitle display">${esc(r.t)}</h1>
     <div class="by">${r.user ? `${face(P(r.by), 'sm')}<span>Added by ${r.by === ME ? 'you' : esc(P(r.by).name)}${r.src ? ` · <a href="${esc(r.src)}" target="_blank" rel="noopener">original ↗</a>` : ''}</span>` : `<span>From <a href="https://www.mob.co.uk/recipes/${s}" target="_blank" rel="noopener">Mob</a></span>`}${av ? ` · ${starsRO(av.avg)} <span class="num">${av.avg.toFixed(1)}</span>` : ''}</div>
     ${r.about ? `<p style="margin:10px 0 0;font-size:16px">${esc(r.about)}</p>` : ''}
+    ${friendsStrip(s)}
     <div class="stats">
       <div class="stat p"><b class="num">${n[1] || '–'}${n[1] ? '<small style="font-size:14px">g</small>' : ''}</b><span>Protein</span></div>
       <div class="stat"><b class="num">${n[0] || '–'}</b><span>kcal</span></div>
@@ -550,6 +642,11 @@ function vRecipe(s) {
       <div class="sec-h"><h2>Method</h2>${'wakeLock' in navigator ? `<button type="button" class="toggle" data-act="wake" aria-pressed="${!!wakeLock}"><i></i>Keep screen on</button>` : ''}</div>
       ${r.k && r.k.length ? `<ol class="method">${r.k.map((st, k) => `<li data-act="step" data-k="${k}" class="${RS.done[k] ? 'done' : ''}" role="button" aria-pressed="${!!RS.done[k]}"><span>${timerise(esc(st), s, r.t, k + 1)}</span></li>`).join('')}</ol>` : empty('No method yet.', 'carrot')}
       ${!r.user ? `<p class="note">Written from the ingredient list, so treat timings as a guide. <a href="https://www.mob.co.uk/recipes/${s}" target="_blank" rel="noopener">Mob’s original ↗</a></p>` : ''}
+    </section>
+
+    <section class="sec">
+      <div class="sec-h"><h2>How it turned out</h2><button type="button" class="btn small dark" data-act="cooked" data-s="${s}">${I.camera.replace(/30/g, '18')} Post yours</button></div>
+      <div id="rposts">${rpostsHtml(s)}</div>
     </section>
 
     <section class="sec">
@@ -843,15 +940,16 @@ function render() {
   const top = h.startsWith('r-') ? 'recipe' : h.startsWith('edit-') ? 'add' : h;
   document.querySelectorAll('[data-route]').forEach(a => a.setAttribute('aria-current', a.dataset.route === top || (top === 'recipe' && false) ? 'page' : 'false'));
   const mainEl = document.getElementById('main');
-  const views = { home: vHome, explore: vExplore, plan: vPlan, shop: vShop, me: vMe, people: vPeople, picks: vPicks };
+  const views = { home: vHome, explore: vExplore, plan: vPlan, shop: vShop, me: vMe, people: vPeople, picks: vPicks, feed: vFeed };
   let html;
   if (h.startsWith('r-')) html = vRecipe(h.slice(2));
   else if (h.startsWith('edit-')) html = vAdd(h.slice(5));
   else if (h === 'add') html = vAdd();
   else html = (views[h] || vHome)();
-  if (!h.startsWith('r-')) document.title = { home: 'Tom', explore: 'Explore · Tom', plan: 'Plan · Tom', shop: 'Shopping list · Tom', me: me().name + ' · Tom', people: 'Profiles · Tom', picks: 'Quick picks · Tom', add: 'Add a recipe · Tom' }[top] || 'Tom';
+  if (!h.startsWith('r-')) document.title = { home: 'Tom', explore: 'Explore · Tom', plan: 'Plan · Tom', shop: 'Shopping list · Tom', me: me().name + ' · Tom', feed: 'Kitchen feed · Tom', people: 'Profiles · Tom', picks: 'Quick picks · Tom', add: 'Add a recipe · Tom' }[top] || 'Tom';
   mainEl.innerHTML = html;
   updateBadge();
+  updateFeedDot();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 let navCount = 0;
@@ -863,6 +961,7 @@ window.addEventListener('hashchange', () => {
   if (lastRoute !== route()) window.scrollTo(0, 0);
   lastRoute = route();
   if (route() === 'shop' || route() === 'plan') refreshHome(route());
+  if (route() === 'feed' || route() === 'home') api('posts').then(r => { if (r.ok) { const fresh = JSON.stringify(r.j.posts) !== JSON.stringify(POSTS); POSTS = r.j.posts || []; if (fresh && (route() === 'feed' || route() === 'home')) rerender(); else updateFeedDot(); } });
 });
 async function refreshHome(kind) {
   if (timers[kind]) return;
@@ -916,7 +1015,42 @@ document.addEventListener('click', async e => {
     case 'timer': stop(); startTimer(b.dataset); return;
     case 'tim': stop(); timerAct(b.dataset.do, b.dataset.id); return;
     case 'addlist': { if (onList(s) && onList(s) === RS.sv) { SHOP.recipes = SHOP.recipes.filter(x => x.s !== s); saveHome('shop'); toast('Taken off the shopping list'); } else { const had = onList(s); addToShop(s, RS.sv); toast(had ? 'List updated to ' + RS.sv + ' servings' : 'Added to the shopping list'); } rerender(); return; }
-    case 'cooked': { my().cooked.push({ s, d: new Date().toISOString() }); save(); toast('Nice. Logged as cooked today.'); rerender(); return; }
+    case 'cooked': { CK = { s, r: my().ratings[s] || 0, t: '', img: null }; openSheet(cookSheetHtml(), 'How did it turn out'); return; }
+    case 'ckstar': { CK.r = CK.r === +b.dataset.v ? 0 : +b.dataset.v; redrawCook(); return; }
+    case 'cklog': { logCooked(CK.s, CK.r); closeSheet(); toast('Nice. Logged as cooked today.'); CK = null; rerender(); return; }
+    case 'ckpost': {
+      CK.t = document.getElementById('cktext').value.trim();
+      if (!CK.img && !CK.t && !CK.r) { toast('Add a photo, some stars or a few words.'); return; }
+      CK.busy = true; redrawCook();
+      const res = await api('posts', { method: 'POST', body: { s: CK.s, r: CK.r, t: CK.t, img: CK.img || undefined } });
+      if (!res.ok) { CK.busy = false; redrawCook(); toast(res.j.error || 'Couldn’t post that just now.'); return; }
+      logCooked(CK.s, CK.r);
+      POSTS.unshift(res.j.post); if (RPOSTS[CK.s]) RPOSTS[CK.s].unshift(res.j.post);
+      closeSheet(); CK = null; toast('Posted. Everyone can see how it turned out.'); rerender(); return;
+    }
+    case 'gofeed': return;
+    case 'plike': {
+      const id = b.dataset.id;
+      eachCopy(id, p => { p.likes = p.likes || {}; if (p.likes[ME]) delete p.likes[ME]; else p.likes[ME] = 1; });
+      redrawPost(id);
+      const res = await api(`posts/${id}/like`, { method: 'POST' });
+      if (res.ok) eachCopy(id, p => { p.likes = res.j.likes; });
+      return;
+    }
+    case 'pmore': POPEN[b.dataset.id] = 1; redrawPost(b.dataset.id); return;
+    case 'pcdel': {
+      const id = b.dataset.id, cid = b.dataset.cid;
+      const res = await api(`posts/${id}/comments/${cid}`, { method: 'DELETE' });
+      if (res.ok) { eachCopy(id, p => { p.c = (p.c || []).filter(c => c.id !== cid); }); redrawPost(id); } else toast(res.j.error || 'Couldn’t delete that.');
+      return;
+    }
+    case 'pdel': {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.classList.add('sure'); b.innerHTML = 'Delete?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.classList.remove('sure'); redrawPost(b.dataset.id); } }, 3000); return; }
+      const id = b.dataset.id, res = await api(`posts/${id}`, { method: 'DELETE' });
+      if (!res.ok) { toast(res.j.error || 'Couldn’t delete that.'); return; }
+      POSTS = POSTS.filter(p => p.id !== id); for (const k in RPOSTS) RPOSTS[k] = RPOSTS[k].filter(p => p.id !== id);
+      document.querySelectorAll(`#post-${id}`).forEach(el => el.remove()); toast('Post deleted.'); return;
+    }
     case 'rate': { const v = +b.dataset.v; if (my().ratings[s] === v) delete my().ratings[s]; else my().ratings[s] = v; save(); rerender(); return; }
     case 'savereview': { const t = document.getElementById('review').value.trim(); if (!t) { toast('Write something first.'); return; } my().reviews[s] = t; save(); toast('Review posted'); rerender(); return; }
     case 'delreview': delete my().reviews[s]; save(); rerender(); return;
@@ -1020,6 +1154,14 @@ document.addEventListener('input', e => {
 let qT;
 document.addEventListener('change', async e => {
   if (e.target.id === 'xsort') { X.sort = e.target.value; rerender(); }
+  if (e.target.id === 'ckphoto' && e.target.files[0] && CK) {
+    CK.up = true; redrawCook();
+    const blob = await shrinkImage(e.target.files[0], 1600);
+    const r = await api('img', { method: 'POST', raw: blob, type: 'image/jpeg' });
+    CK.up = false;
+    if (r.ok) CK.img = r.j.key; else toast(r.j.error || 'Couldn’t upload that photo.');
+    redrawCook();
+  }
   if (e.target.id === 'snapin' && e.target.files.length) {
     for (const f of [...e.target.files].slice(0, 4 - SNAPS.length)) {
       const blob = await shrinkImage(f, 1600);
@@ -1042,6 +1184,17 @@ document.addEventListener('change', async e => {
 });
 document.addEventListener('submit', async e => {
   const f = e.target;
+  if (f.classList.contains('pcform')) {
+    e.preventDefault();
+    const id = f.dataset.id, inp = f.querySelector('input'), t = inp.value.trim();
+    if (!t) return;
+    inp.disabled = true;
+    const res = await api(`posts/${id}/comments`, { method: 'POST', body: { t } });
+    if (!res.ok) { inp.disabled = false; toast(res.j.error || 'Couldn’t post that.'); return; }
+    eachCopy(id, p => { p.c = [...(p.c || []), res.j.comment]; });
+    POPEN[id] = 1; redrawPost(id);
+    return;
+  }
   if (f.id === 'gateform') {
     e.preventDefault();
     const btn = f.querySelector('button'); btn.disabled = true;
@@ -1083,7 +1236,7 @@ document.addEventListener('submit', async e => {
 
 /* ================================================================ boot */
 async function loadApp() {
-  const [st, rec, mine, shop, plan, act] = await Promise.all([api('state'), api('recipes'), api('myrecipes'), api('shop'), api('plan'), api('activity')]);
+  const [st, rec, mine, shop, plan, act, posts] = await Promise.all([api('state'), api('recipes'), api('myrecipes'), api('shop'), api('plan'), api('activity'), api('posts')]);
   if (st.status === 401) { vGate(); return; }
   if (st.status === 403) { ME = null; vWho(); return; }
   if (!st.ok || !rec.ok) { if (st.offline || rec.offline) vOffline(); else { toast('Tom couldn’t load. Try again.'); vOffline(); } return; }
@@ -1094,6 +1247,7 @@ async function loadApp() {
   if (shop.ok) SHOP = { recipes: shop.j.recipes || [], have: shop.j.have || {}, extra: shop.j.extra || [] };
   if (plan.ok) PLAN = { items: plan.j.items || [] };
   if (act.ok) ACTIVITY = act.j.activity || [];
+  if (posts.ok) POSTS = posts.j.posts || [];
   $app.innerHTML = '';
   render();
   drawTimers();
