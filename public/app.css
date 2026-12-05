@@ -377,6 +377,7 @@ html.standalone,html.standalone body{overscroll-behavior:none}
 .timer .tl{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px;text-decoration:none;color:inherit;padding:6px 0}
 .timer .tl b{font-family:var(--mono);font-size:19px;font-weight:500;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .timer .tl span{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timer .tl span strong{font-size:15px;font-weight:600;opacity:1;color:#fff}
 .timer button{flex:0 0 auto;min-width:40px;height:40px;border:0;border-radius:14px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;font:inherit;font-size:14px;font-weight:500;padding:0 12px}
 .timer.paused .tl b{opacity:.6}
 .timer.ring{background:linear-gradient(135deg,rgba(232,64,42,.95),rgba(190,30,15,.92));animation:ring 1s ease-in-out infinite}
@@ -455,3 +456,9 @@ html.standalone,html.standalone body{overscroll-behavior:none}
 .ckphoto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ckphoto input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .ckphoto svg{color:var(--red)}
+
+.tbtn.on{color:#fff;background:linear-gradient(90deg,rgba(255,255,255,.24) var(--p,0%),rgba(255,255,255,0) var(--p,0%)),var(--red);box-shadow:0 4px 12px rgba(232,64,42,.3);font-variant-numeric:tabular-nums}
+.tbtn.on svg{color:#fff}
+.tbtn.on.paused{background:linear-gradient(90deg,rgba(255,255,255,.24) var(--p,0%),rgba(255,255,255,0) var(--p,0%)),#C9604F}
+.tbtn.on.ring{animation:ring 1s ease-in-out infinite}
+.method li.done .tbtn.on{opacity:1}
